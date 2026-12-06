@@ -1,0 +1,19 @@
+{
+  "study": "curriculum-attribution",
+  "model": {"id": "Qwen/Qwen3-0.6B", "path": "models/weights/Qwen3-0.6B"},
+  "data": {
+    "train": "data/processed/rule-discovery-v1/train.jsonl",
+    "dev": "data/processed/rule-discovery-v1/dev.jsonl",
+    "holdout": "data/processed/rule-discovery-v1/holdout.jsonl"
+  },
+  "budget": {"rollout_tokens": 200000, "train_tokens": 100000, "eval_tokens": 40000},
+  "seeds": [11, 23, 37],
+  "rounds": 3,
+  "baseline": "uniform",
+  "arms": {
+    "uniform": "Sample uniformly from the train generator; update using verified successes.",
+    "frozen_frontier": "Use a curriculum scored once by the initial solver; keep its selection rule frozen.",
+    "adaptive_frontier": "Re-score candidate tasks with the current solver each round to select informative tasks.",
+    "yoked_frontier": "Replay the adaptive arm's selected task schedule from a different seed; regenerate solver responses."
+  }
+}
