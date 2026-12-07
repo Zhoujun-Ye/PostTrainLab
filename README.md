@@ -4,42 +4,41 @@
 
 笔记的 Part I–III 确实构成后训练学习主线：先理解回报和策略梯度，再理解单轮的 SFT、偏好对齐、RLVR 与蒸馏，最后扩展到带环境反馈的多轮训练。环境、数据、异步系统、上下文管理、研究诊断和 RSI 负责补足背景，并不是需要各写一个 loss 的算法。
 
-## 基础与常规后训练
+## 跟着 RL-Learning 练
 
-题目、参考实现和测试使用同一编号，按文件名前缀 `1_`、`2_`、`3_` 的顺序练习。
+按下表从上到下走，读完一章就做右边对应的实现。左列是 `RL-Learning/chapters/` 的文件前缀，顺序以 `main.tex` 的实际章节顺序为准；练习、参考实现和测试按首次出现的章节统一编号。
 
-| 编号 | 题目 | 手撕范围 | `RL-Learning` 文件编号 |
-| --- | --- | --- | --- |
-| 1 | [Discounted Returns](exercises/1_returns.py) | Reward-to-go、终止、窗口 bootstrap | `03`、`05` |
-| 2 | [Response log-probs](exercises/2_response_log_probs.py) | Causal shift、response mask、低精度稳定性 | `03`、`17` |
-| 3 | [REINFORCE](exercises/3_reinforce.py) | 序列级策略梯度、固定 baseline、样本等权 | `03` |
-| 4 | [GAE](exercises/4_gae.py) | Advantage、critic target、终止与窗口截断 | `04`、`05` |
-| 5 | [PPO](exercises/5_ppo.py) | Actor ratio clipping 与 critic value clipping | `06` |
-| 6 | [GRPO](exercises/6_grpo.py) | 组内归一化、token 裁剪、按回答归约 | `08` |
-| 7 | [DPO](exercises/7_dpo.py) | 策略与参考的偏好差、数值稳定性 | `07` |
-| 8 | [Masked SFT](exercises/8_masked_sft.py) | 只监督完成 token、全忽略时的零梯度 | `05b` |
-| 9 | [KL 与 token reward](exercises/9_kl_estimators.py) | 采样 k1/k3、终局 reward 放在哪个位置 | `06`、`08` |
-| 10 | [Bradley–Terry 奖励模型](exercises/10_reward_model.py) | 偏好打分、稳定的 pairwise NLL | `16` |
+| 笔记章节 | 读完后实现 |
+| --- | --- |
+| **Part I：RL Foundations** | |
+| `01` 基础、`02` Bellman | 先阅读，理解回报、价值和 bootstrap |
+| `03` Policy Gradient / Baselines | [1. Discounted Returns](exercises/1_returns.py) → [2. Response log-probs](exercises/2_response_log_probs.py) → [3. REINFORCE](exercises/3_reinforce.py) |
+| `04` Value / TD / Actor-Critic、`05` n-step / GAE | 学完 TD 和 GAE 后做 [4. GAE](exercises/4_gae.py) |
+| **Part II：LLM Post-Training** | |
+| `05b` SFT / Mid-training | [5. Masked SFT](exercises/5_masked_sft.py) |
+| `06` PPO | [6. PPO](exercises/6_ppo.py)，再做 [7. KL 与 token reward](exercises/7_kl_estimators.py) |
+| `07` DPO | [8. DPO](exercises/8_dpo.py) |
+| `08` GRPO | [9. GRPO](exercises/9_grpo.py) |
+| `10` DAPO / Dr. GRPO | [10. RLVR 变体](exercises/10_rlvr_variants.py)：先写 `informative_groups`、`dapo_loss`、`dr_grpo_loss` |
+| `11` GSPO | 第 10 题接着写 `gspo_loss` |
+| `12` CISPO | 第 10 题最后写 `cispo_loss` |
+| `13` OPD | [11. 蒸馏](exercises/11_distillation.py)：先写 `opd_reverse_kl` 和 `opd_token_advantages` |
+| `14` MOPD | 第 11 题接着写 `mopd_token_advantages` |
+| `15` 数据与课程 | 阅读，无独立代码题 |
+| `16` 奖励与验证器 | [12. Bradley–Terry 奖励模型](exercises/12_reward_model.py) |
+| `16b` RL 系统 | [13. TIS](exercises/13_rollout_correction.py) |
+| **Part III：Agentic RL** | |
+| `17` POMDP、`18` 环境 | [14. 多轮 Rollout 与掩码](exercises/14_agentic_rollout.py)，把单轮 response mask 扩展到动作和观察交替的轨迹 |
+| `19` Self-play / World Models | 阅读，无独立代码题 |
+| `20` Cold Start | [15. RFT 与成功回放](exercises/15_agentic_replay.py)：先写 `rft_loss` |
+| `21` 多轮策略优化 | [16. 回合级 GSPO](exercises/16_agentic_objectives.py) |
+| `22` Tree-GRPO / GiGPO | [17. Tree-GRPO / GiGPO](exercises/17_agentic_credit.py) |
+| `23` VAPO / VinePPO | [18. Turn GAE 与分支价值](exercises/18_agentic_values.py) |
+| `25` 混合回放 | 回到第 15 题写 `hybrid_replay_loss` |
+| `26` Context Scaling | 阅读，无独立代码题 |
+| **Part IV / 附录：`28`–`31`** | RSI 和研究诊断目前没有独立代码题 |
 
-## RLVR 与蒸馏
-
-| 编号 | 题目 | 手撕范围 | `RL-Learning` 文件编号 |
-| --- | --- | --- | --- |
-| 11 | [RLVR 变体](exercises/11_rlvr_variants.py) | DAPO 动态组过滤与 token mean、Dr. GRPO 固定分母、GSPO 序列比率、CISPO 冻结权重 | `10`–`12` |
-| 12 | [OPD / MOPD](exercises/12_distillation.py) | 学生前缀上的局部 reverse KL、采样 token 权重、按任务选择教师 | `13`、`14`、`20` |
-| 13 | [TIS](exercises/13_rollout_correction.py) | Rollout 与训练策略不一致时的截断重要性权重 | `11`、`16b` |
-
-## Agentic RL
-
-| 编号 | 题目 | 手撕范围 | `RL-Learning` 文件编号 |
-| --- | --- | --- | --- |
-| 14 | [多轮 Rollout 与掩码](exercises/14_agentic_rollout.py) | 动作与观察交替、结束与截断、只训练策略生成的 token | `17`、`18`、`21` |
-| 15 | [回合级 GSPO](exercises/15_agentic_objectives.py) | 工具观察不参与比率，按回合裁剪；MT-DAPO 复用第 11 题的 action mask 归约 | `21` |
-| 16 | [Turn GAE 与分支价值](exercises/16_agentic_values.py) | 截断 bootstrap 与 trace reset、VAPO 式目标拆分、VinePPO 式前缀估值 | `23` |
-| 17 | [Tree-GRPO / GiGPO](exercises/17_agentic_credit.py) | 同一树前缀下的分支信用、同任务锚点的局部比较 | `22` |
-| 18 | [RFT 与成功回放](exercises/18_agentic_replay.py) | 保留验证成功的恢复轨迹、回放用独立 NLL 不混入在线分组 | `20`、`25` |
-
-先写 14 和 15，再做 16 和 17。第 15 题改变的是**裁剪单位**，第 16、17 题改变的是**信用分配**。题目取自笔记中的局部机制，不包含完整 Tree-GRPO 采样器、VAPO 长度调度、PRIME reward model 或真实工具训练。`19`、`26`、`28`–`31` 以阅读为主；`15`、`16`、`16b` 包含贯穿训练流程的约束，不另造一个 trainer。
+跨章共用一题时，先完成当前章的函数，不用提前实现后续章节的内容；整题测试里的后续函数可以等对应章节再补。
 
 题型参考 [Stanford CS336 Alignment](https://github.com/stanford-cs336/assignment5-alignment)、[TRL](https://huggingface.co/docs/trl/grpo_trainer) 和 [verl 多轮掩码](https://verl.readthedocs.io/en/latest/sglang_multiturn/multiturn.html)。局部信用的来源见 [Tree-GRPO](https://arxiv.org/abs/2509.21240)、[GiGPO](https://arxiv.org/abs/2505.10978) 和 [VinePPO](https://arxiv.org/abs/2410.01679)。这些是自拟练习，不是公司原题，也不是论文端到端复现。
 

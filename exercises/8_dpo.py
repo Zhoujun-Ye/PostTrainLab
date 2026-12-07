@@ -1,4 +1,4 @@
-"""7. Write the DPO loss for a batch of chosen/rejected pairs."""
+"""8. Write the DPO loss for a batch of chosen/rejected pairs."""
 
 from torch import Tensor
 

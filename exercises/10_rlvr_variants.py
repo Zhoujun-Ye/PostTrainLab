@@ -1,4 +1,4 @@
-"""11. Compare DAPO, Dr. GRPO, GSPO and CISPO on fixed rollouts."""
+"""10. Compare DAPO, Dr. GRPO, GSPO and CISPO on fixed rollouts."""
 
 from torch import Tensor
 

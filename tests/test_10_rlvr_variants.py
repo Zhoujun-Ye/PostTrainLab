@@ -5,7 +5,7 @@ import torch
 
 from _target import load
 
-topic = load("11_rlvr_variants")
+topic = load("10_rlvr_variants")
 
 
 class RLVRVariantTests(unittest.TestCase):

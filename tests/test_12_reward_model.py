@@ -5,7 +5,7 @@ import torch
 
 from _target import load
 
-pairwise_reward_loss = load("10_reward_model").pairwise_reward_loss
+pairwise_reward_loss = load("12_reward_model").pairwise_reward_loss
 
 
 class RewardModelTests(unittest.TestCase):

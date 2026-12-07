@@ -4,7 +4,7 @@ import torch
 
 from _target import load
 
-topic = load("18_agentic_replay")
+topic = load("15_agentic_replay")
 
 
 class ReplayTests(unittest.TestCase):

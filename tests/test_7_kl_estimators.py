@@ -5,7 +5,7 @@ import torch
 
 from _target import load
 
-topic = load("9_kl_estimators")
+topic = load("7_kl_estimators")
 sampled_kl = topic.sampled_kl
 shape_token_rewards = topic.shape_token_rewards
 
