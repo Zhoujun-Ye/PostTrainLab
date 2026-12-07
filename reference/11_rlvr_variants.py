@@ -1,0 +1,39 @@
+import math
+
+from ._objectives import clipped_gain
+
+
+def informative_groups(passed):
+    return passed.any(-1) & ~passed.all(-1)
+
+
+def dapo_loss(new, old, mask, advantages, keep, eps_low, eps_high):
+    active = mask & keep[:, None, None]
+    new_valid = new[active]
+    if not new_valid.numel():
+        return new_valid.sum()
+    log_ratio = new_valid - old.detach()[active]
+    credit = advantages.detach()[..., None].expand_as(new)[active]
+    return -clipped_gain(log_ratio, credit, eps_low, eps_high).mean()
+
+
+def dr_grpo_loss(new, old, mask, rewards, clip_eps, max_completion_length):
+    rewards = rewards.detach()
+    advantages = rewards - rewards.mean(-1, keepdim=True)
+    log_ratio = new[mask] - old.detach()[mask]
+    credit = advantages[..., None].expand_as(new)[mask]
+    gain = clipped_gain(log_ratio, credit, clip_eps, clip_eps)
+    return -gain.sum() / (new.size(0) * new.size(1) * max_completion_length)
+
+
+def gspo_loss(new, old, mask, advantages, clip_eps):
+    token_log_ratios = (new - old.detach()).masked_fill(~mask, 0)
+    sequence_log_ratio = token_log_ratios.sum(-1) / mask.sum(-1)
+    return -clipped_gain(sequence_log_ratio, advantages.detach(), clip_eps, clip_eps).mean()
+
+
+def cispo_loss(new, old, mask, advantages, max_ratio):
+    new_valid = new[mask]
+    log_ratio = new_valid.detach() - old.detach()[mask]
+    weight = log_ratio.clamp(max=math.log(max_ratio)).exp()
+    return -(weight * advantages.detach()[mask] * new_valid).mean()

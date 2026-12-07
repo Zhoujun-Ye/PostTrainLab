@@ -1,0 +1,33 @@
+import unittest
+
+import torch
+
+from _target import load
+
+topic = load("5_ppo")
+ppo_policy_loss = topic.ppo_policy_loss
+ppo_value_loss = topic.ppo_value_loss
+
+
+class PPOTests(unittest.TestCase):
+    def test_clipping_depends_on_sign_and_old_policy_is_fixed(self):
+        old = torch.full((5,), -2., requires_grad=True)
+        new = (old.detach() + torch.tensor([1.5, .5, 1.5, .5, 1.]).log()).requires_grad_()
+        advantages = torch.tensor([1., 1., -1., -1., 2.], requires_grad=True)
+        loss = ppo_policy_loss(new, old, advantages, clip_eps=.2)
+        torch.testing.assert_close(loss, torch.tensor(-.28))
+        loss.backward()
+        torch.testing.assert_close(new.grad, torch.tensor([0., -.1, .3, 0., -.4]))
+        self.assertIsNone(old.grad)
+        self.assertIsNone(advantages.grad)
+
+    def test_value_loss_uses_the_larger_error_and_masks_padding(self):
+        values = torch.tensor([[1., 1., 9.]], requires_grad=True)
+        old = torch.zeros_like(values, requires_grad=True)
+        targets = torch.tensor([[2., -1., -1.]], requires_grad=True)
+        loss = ppo_value_loss(values, old, targets, torch.tensor([[True, True, False]]), clip_eps=.2)
+        torch.testing.assert_close(loss, torch.tensor(1.81))
+        loss.backward()
+        torch.testing.assert_close(values.grad, torch.tensor([[0., 1., 0.]]))
+        self.assertIsNone(old.grad)
+        self.assertIsNone(targets.grad)

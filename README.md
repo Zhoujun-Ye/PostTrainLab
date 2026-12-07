@@ -1,55 +1,60 @@
-# PostTrainLab
+# PostTrainLab：LLM RL 手撕题
 
-PostTrainLab is an open research lab for understanding how language models learn, adapt, and improve through post-training.
+按 `RL-Learning/main.tex` 的顺序整理的 PyTorch 手撕题。**题目和答案分开**：[练习目录](exercises/)只含题面和 `TODO`，[参考实现](reference/)做完后再看。只用小张量和内存里的玩具环境，不需要模型、训练框架或 GPU。
 
-先用小模型复现算法和诊断学习信号，再用预算匹配的实验寻找值得放大的 RSI 机制。数学任务用来验证训练和评估流程；多轮实验用来研究自生成经验是否带来可迁移的能力，而不只是让同一批题多练几次。
+笔记的 Part I–III 确实构成后训练学习主线：先理解回报和策略梯度，再理解单轮的 SFT、偏好对齐、RLVR 与蒸馏，最后扩展到带环境反馈的多轮训练。环境、数据、异步系统、上下文管理、研究诊断和 RSI 负责补足背景，并不是需要各写一个 loss 的算法。
 
-## 当前结构
+## 基础与常规后训练
 
-| 位置 | 职责 |
-| --- | --- |
-| [`algorithms/`](src/posttrainlab/algorithms/) | 原生算法实现。目前支持单卡 REINFORCE 与可选 EMA baseline。 |
-| [`core/`](src/posttrainlab/core/) | 样本读写、本地模型加载、单轮 rollout、回答 token 掩码与序列 log-prob。 |
-| [`environments/math/`](src/posttrainlab/environments/math/) | GSM8K 划分、SVAMP 读取、答题提示和整数答案验证。 |
-| [`evaluation/`](src/posttrainlab/evaluation/) | 生成并保留模型原始回答，使用独立标注做配对比较。 |
-| [`research/`](src/posttrainlab/research/) | 校验对照计划、固定输入指纹、展开种子和轮次；不启动训练。 |
-| [`recipes/`](recipes/) | REINFORCE 训练、独立评估和研究运行配方。 |
-| [`experiments/`](experiments/) | 研究问题、对照设计、结果和解释。 |
-| [`docs/`](docs/) | 模块约定、路线和后续研究笔记。 |
+题目、参考实现和测试使用同一编号，按文件名前缀 `1_`、`2_`、`3_` 的顺序练习。
 
-先沿着 [RL-Learning 复现路线](docs/learning-map.md) 做前四个方法，跑通 [GSM8K 基础诊断](experiments/01_learning_dynamics/gsm8k_posttraining/)。RSI 主线从 [自适应课程归因](experiments/02_rsi/curriculum_attribution/) 开始：用固定课程和跨种子课程回放，检验“贴合当前策略”的经验是否值得额外成本。目前两项都是计划，不是训练结果。
+| 编号 | 题目 | 手撕范围 | `RL-Learning` 文件编号 |
+| --- | --- | --- | --- |
+| 1 | [Discounted Returns](exercises/1_returns.py) | Reward-to-go、终止、窗口 bootstrap | `03`、`05` |
+| 2 | [Response log-probs](exercises/2_response_log_probs.py) | Causal shift、response mask、低精度稳定性 | `03`、`17` |
+| 3 | [REINFORCE](exercises/3_reinforce.py) | 序列级策略梯度、固定 baseline、样本等权 | `03` |
+| 4 | [GAE](exercises/4_gae.py) | Advantage、critic target、终止与窗口截断 | `04`、`05` |
+| 5 | [PPO](exercises/5_ppo.py) | Actor ratio clipping 与 critic value clipping | `06` |
+| 6 | [GRPO](exercises/6_grpo.py) | 组内归一化、token 裁剪、按回答归约 | `08` |
+| 7 | [DPO](exercises/7_dpo.py) | 策略与参考的偏好差、数值稳定性 | `07` |
+| 8 | [Masked SFT](exercises/8_masked_sft.py) | 只监督完成 token、全忽略时的零梯度 | `05b` |
+| 9 | [KL 与 token reward](exercises/9_kl_estimators.py) | 采样 k1/k3、终局 reward 放在哪个位置 | `06`、`08` |
+| 10 | [Bradley–Terry 奖励模型](exercises/10_reward_model.py) | 偏好打分、稳定的 pairwise NLL | `16` |
 
-## GPU 服务器准备
+## RLVR 与蒸馏
 
-以下命令从服务器项目根目录执行。使用项目 `.venv`，数据、模型、checkpoint 和运行产物留在服务器；已存在的依赖和权重不需要重装或重复下载。
+| 编号 | 题目 | 手撕范围 | `RL-Learning` 文件编号 |
+| --- | --- | --- | --- |
+| 11 | [RLVR 变体](exercises/11_rlvr_variants.py) | DAPO 动态组过滤与 token mean、Dr. GRPO 固定分母、GSPO 序列比率、CISPO 冻结权重 | `10`–`12` |
+| 12 | [OPD / MOPD](exercises/12_distillation.py) | 学生前缀上的局部 reverse KL、采样 token 权重、按任务选择教师 | `13`、`14`、`20` |
+| 13 | [TIS](exercises/13_rollout_correction.py) | Rollout 与训练策略不一致时的截断重要性权重 | `11`、`16b` |
+
+## Agentic RL
+
+| 编号 | 题目 | 手撕范围 | `RL-Learning` 文件编号 |
+| --- | --- | --- | --- |
+| 14 | [多轮 Rollout 与掩码](exercises/14_agentic_rollout.py) | 动作与观察交替、结束与截断、只训练策略生成的 token | `17`、`18`、`21` |
+| 15 | [回合级 GSPO](exercises/15_agentic_objectives.py) | 工具观察不参与比率，按回合裁剪；MT-DAPO 复用第 11 题的 action mask 归约 | `21` |
+| 16 | [Turn GAE 与分支价值](exercises/16_agentic_values.py) | 截断 bootstrap 与 trace reset、VAPO 式目标拆分、VinePPO 式前缀估值 | `23` |
+| 17 | [Tree-GRPO / GiGPO](exercises/17_agentic_credit.py) | 同一树前缀下的分支信用、同任务锚点的局部比较 | `22` |
+| 18 | [RFT 与成功回放](exercises/18_agentic_replay.py) | 保留验证成功的恢复轨迹、回放用独立 NLL 不混入在线分组 | `20`、`25` |
+
+先写 14 和 15，再做 16 和 17。第 15 题改变的是**裁剪单位**，第 16、17 题改变的是**信用分配**。题目取自笔记中的局部机制，不包含完整 Tree-GRPO 采样器、VAPO 长度调度、PRIME reward model 或真实工具训练。`19`、`26`、`28`–`31` 以阅读为主；`15`、`16`、`16b` 包含贯穿训练流程的约束，不另造一个 trainer。
+
+题型参考 [Stanford CS336 Alignment](https://github.com/stanford-cs336/assignment5-alignment)、[TRL](https://huggingface.co/docs/trl/grpo_trainer) 和 [verl 多轮掩码](https://verl.readthedocs.io/en/latest/sglang_multiturn/multiturn.html)。局部信用的来源见 [Tree-GRPO](https://arxiv.org/abs/2509.21240)、[GiGPO](https://arxiv.org/abs/2505.10978) 和 [VinePPO](https://arxiv.org/abs/2410.01679)。这些是自拟练习，不是公司原题，也不是论文端到端复现。
+
+## 验收
+
+在服务器的项目副本根目录，用项目 `.venv` 在 **CPU** 上运行。只依赖 PyTorch，不加载模型、不准备数据、不占用 GPU。
 
 ```bash
-uv venv --python 3.11 .venv
-source .venv/bin/activate
-uv pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
-uv pip install -e .
-HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1 \
-  hf download Qwen/Qwen3-0.6B --local-dir models/weights/Qwen3-0.6B
+# 默认只测试你写的练习，不导入参考实现
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=. .venv/bin/python \
+  -m unittest discover -s tests -p 'test_3_reinforce.py' -v
+
+# 做完后，显式切换到参考实现；两边复用同一套测试
+CUDA_VISIBLE_DEVICES="" PYTHONPATH=. POSTTRAINLAB_TARGET=reference .venv/bin/python \
+  -m unittest discover -s tests -v
 ```
 
-把 [GSM8K 原始数据](https://github.com/openai/grade-school-math/tree/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data) 放到服务器的 `data/raw/gsm8k/{train,test}.jsonl`，然后准备数据划分：
-
-```bash
-.venv/bin/python -m posttrainlab.environments.math.prepare_gsm8k --seed 42 --validation-size 500
-```
-
-默认输出 `data/processed/gsm8k-integer-v1/`，保留 split seed 和源文件、划分哈希。不覆盖已有划分。SVAMP 只用于额外评估，读取服务器上的 `data/raw/svamp/SVAMP.json`。
-
-## 训练、评估与测试
-
-数据准备好后，按 [REINFORCE 训练配方](recipes/native/reinforce.md) 使用单张 GPU。训练随机采样、只读训练集；验证与测试使用独立评估入口。
-
-基座生成、checkpoint 对比和产物格式见 [原生评估配方](recipes/native/README.md)。评估默认贪心、关闭 thinking，不更新参数也不自动判分。训练奖励和独立的正确性标注是两个不同信号。
-
-在训练前用 [研究运行配方](recipes/research.md) 固定数据、模型、对照、预算与轮次。默认先用 [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) 做诊断；小模型有效应后才考虑 [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) 复核，不预先占用多卡。
-
-```bash
-# 仅在 GPU 服务器的项目环境运行
-.venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python scripts/smoke_rollout.py
-```
+未完成会报 `NotImplementedError`，这是题库的初始状态。测试检查数值、掩码和梯度，而不是只看代码能否运行。
