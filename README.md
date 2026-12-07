@@ -48,13 +48,16 @@
 在服务器的项目副本根目录，用项目 `.venv` 在 **CPU** 上运行。只依赖 PyTorch，不加载模型、不准备数据、不占用 GPU。
 
 ```bash
-# 默认只测试你写的练习，不导入参考实现
-CUDA_VISIBLE_DEVICES="" PYTHONPATH=. .venv/bin/python \
-  -m unittest discover -s tests -p 'test_3_reinforce.py' -v
+# 按题号测单题，默认测试你写的练习
+bash run-test 2
+
+# 测全部练习
+bash run-test
 
 # 做完后，显式切换到参考实现；两边复用同一套测试
-CUDA_VISIBLE_DEVICES="" PYTHONPATH=. POSTTRAINLAB_TARGET=reference .venv/bin/python \
-  -m unittest discover -s tests -v
+POSTTRAINLAB_TARGET=reference bash run-test
 ```
+
+用 VS Code Remote SSH 打开服务器上的项目目录后，打开并保存当前题目文件，按 `⌘⇧B`（Windows/Linux 为 `Ctrl+Shift+B`），或从 `Terminal > Run Task` 选择 `PostTrainLab: Run current exercise tests`。任务只运行当前题对应的测试。
 
 未完成会报 `NotImplementedError`，这是题库的初始状态。测试检查数值、掩码和梯度，而不是只看代码能否运行。
