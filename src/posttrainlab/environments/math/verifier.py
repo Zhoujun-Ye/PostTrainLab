@@ -14,10 +14,17 @@ def score(example, text: str, *, ended: bool) -> int:
     """Reward one unambiguous, correct boxed answer; do not grade reasoning steps."""
     if not ended or text.count(r"\boxed") != 1:
         return 0
-    last_line = text.rstrip().split("\n")[-1].strip()
-    for delimiter in ("$$", "$"):
-        if last_line.startswith(delimiter) and last_line.endswith(delimiter):
-            last_line = last_line[len(delimiter):-len(delimiter)].strip()
-            break
-    match = BOXED_INT.fullmatch(last_line)
+    lines = text.rstrip().splitlines()
+    answer = lines[-1].strip()
+    if answer == "$$":
+        boundaries = [i for i, line in enumerate(lines) if line.strip() == "$$"]
+        if len(boundaries) % 2:
+            return 0
+        answer = "\n".join(lines[boundaries[-2] + 1:-1]).strip()
+    else:
+        for delimiter in ("$$", "$"):
+            if answer.startswith(delimiter) and answer.endswith(delimiter):
+                answer = answer[len(delimiter):-len(delimiter)].strip()
+                break
+    match = BOXED_INT.fullmatch(answer)
     return int(match is not None and Decimal(match[1].replace(",", "")) == example.ground_truth)

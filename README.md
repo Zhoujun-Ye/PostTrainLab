@@ -8,12 +8,12 @@ PostTrainLab is an open research lab for understanding how language models learn
 
 | 位置 | 职责 |
 | --- | --- |
-| [`algorithms/`](src/posttrainlab/algorithms/) | 原生算法入口。目前没有训练循环或算法实现。 |
+| [`algorithms/`](src/posttrainlab/algorithms/) | 原生算法实现。目前支持单卡 REINFORCE 与可选 EMA baseline。 |
 | [`core/`](src/posttrainlab/core/) | 样本读写、本地模型加载、单轮 rollout、回答 token 掩码与序列 log-prob。 |
 | [`environments/math/`](src/posttrainlab/environments/math/) | GSM8K 划分、SVAMP 读取、答题提示和整数答案验证。 |
 | [`evaluation/`](src/posttrainlab/evaluation/) | 生成并保留模型原始回答，使用独立标注做配对比较。 |
 | [`research/`](src/posttrainlab/research/) | 校验对照计划、固定输入指纹、展开种子和轮次；不启动训练。 |
-| [`recipes/`](recipes/) | 可复用的运行配置和命令；当前只有原生评估流程。 |
+| [`recipes/`](recipes/) | REINFORCE 训练、独立评估和研究运行配方。 |
 | [`experiments/`](experiments/) | 研究问题、对照设计、结果和解释。 |
 | [`docs/`](docs/) | 模块约定、路线和后续研究笔记。 |
 
@@ -40,7 +40,9 @@ HF_ENDPOINT=https://hf-mirror.com HF_HUB_DISABLE_XET=1 \
 
 默认输出 `data/processed/gsm8k-integer-v1/`，保留 split seed 和源文件、划分哈希。不覆盖已有划分。SVAMP 只用于额外评估，读取服务器上的 `data/raw/svamp/SVAMP.json`。
 
-## 评估与测试
+## 训练、评估与测试
+
+数据准备好后，按 [REINFORCE 训练配方](recipes/native/reinforce.md) 使用单张 GPU。训练随机采样、只读训练集；验证与测试使用独立评估入口。
 
 基座生成、checkpoint 对比和产物格式见 [原生评估配方](recipes/native/README.md)。评估默认贪心、关闭 thinking，不更新参数也不自动判分。训练奖励和独立的正确性标注是两个不同信号。
 
