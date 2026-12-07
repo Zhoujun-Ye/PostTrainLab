@@ -13,4 +13,6 @@ def reinforce_loss(log_probs: Tensor, response_mask: Tensor, rewards: Tensor, ba
     Weight each response equally in the loss, with no length normalization
     within a response. Gradients must not flow into rewards.
     """
-    raise NotImplementedError("TODO 3: REINFORCE objective")
+    sequence_log_probs = log_probs.masked_fill(~response_mask, 0).sum(dim=-1) # [B]
+    advantages = rewards.detach() - baseline # [B]
+    return -(sequence_log_probs * advantages).mean() # scalar
