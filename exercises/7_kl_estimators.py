@@ -1,4 +1,4 @@
-"""9. Sampled reference KL and token reward shaping for RLHF."""
+"""7. Sampled reference KL and token reward shaping for RLHF."""
 
 from torch import Tensor
 

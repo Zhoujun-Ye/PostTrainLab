@@ -1,4 +1,4 @@
-"""10. Bradley-Terry pairwise reward-model loss."""
+"""12. Bradley-Terry pairwise reward-model loss."""
 
 from torch import Tensor
 

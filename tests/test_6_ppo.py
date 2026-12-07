@@ -4,7 +4,7 @@ import torch
 
 from _target import load
 
-topic = load("5_ppo")
+topic = load("6_ppo")
 ppo_policy_loss = topic.ppo_policy_loss
 ppo_value_loss = topic.ppo_value_loss
 

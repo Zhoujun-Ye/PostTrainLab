@@ -5,7 +5,7 @@ import torch
 
 from _target import load
 
-dpo_loss = load("7_dpo").dpo_loss
+dpo_loss = load("8_dpo").dpo_loss
 
 
 class DPOTests(unittest.TestCase):

@@ -5,7 +5,7 @@ import torch
 
 from _target import load
 
-masked_sft_loss = load("8_masked_sft").masked_sft_loss
+masked_sft_loss = load("5_masked_sft").masked_sft_loss
 
 
 class MaskedSFTTests(unittest.TestCase):

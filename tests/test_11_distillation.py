@@ -5,7 +5,7 @@ import torch
 
 from _target import load
 
-topic = load("12_distillation")
+topic = load("11_distillation")
 
 
 class DistillationTests(unittest.TestCase):

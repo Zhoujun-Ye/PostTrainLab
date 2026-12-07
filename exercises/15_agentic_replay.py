@@ -1,4 +1,4 @@
-"""18. RFT on verified recoveries and replay as a separate NLL term."""
+"""15. RFT on verified recoveries and replay as a separate NLL term."""
 
 from torch import Tensor
 

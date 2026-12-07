@@ -4,7 +4,7 @@ import torch
 
 from _target import load
 
-topic = load("6_grpo")
+topic = load("9_grpo")
 group_advantages = topic.group_advantages
 grpo_loss = topic.grpo_loss
 
