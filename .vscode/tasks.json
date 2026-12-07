@@ -1,0 +1,16 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "PostTrainLab: Run current exercise tests",
+      "type": "process",
+      "command": "bash",
+      "args": ["${workspaceFolder}/run-test", "${fileBasenameNoExtension}"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

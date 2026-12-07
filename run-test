@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -eu
+cd -- "$(dirname -- "$0")"
+
+pattern='test_*.py'
+if [[ $# -gt 1 ]]; then
+    printf 'Usage: bash run-test [exercise number or filename]\n' >&2
+    exit 2
+fi
+if [[ $# -eq 1 ]]; then
+    topic=${1##*/}
+    topic=${topic%.py}
+    topic=${topic#test_}
+    if [[ $topic =~ ^[0-9]+$ ]]; then
+        matches=(tests/test_"${topic}"_*.py)
+    else
+        matches=(tests/test_"${topic}".py)
+    fi
+    if [[ ${#matches[@]} -ne 1 || ! -f ${matches[0]} ]]; then
+        printf 'No unique test found for %s\n' "$1" >&2
+        exit 2
+    fi
+    pattern=${matches[0]##*/}
+fi
+
+export CUDA_VISIBLE_DEVICES="" PYTHONPATH="$PWD"
+exec .venv/bin/python -m unittest discover -s tests -p "$pattern" -v
