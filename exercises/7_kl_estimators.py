@@ -1,5 +1,5 @@
 """7. Sampled reference KL and token reward shaping for RLHF."""
-
+import torch
 from torch import Tensor
 
 
@@ -11,7 +11,20 @@ def sampled_kl(log_p: Tensor, log_q: Tensor, mask: Tensor) -> tuple[Tensor, Tens
     is the nonnegative control-variate estimator based on q/p. Invalid
     entries return exact zeros. Preserve FP64 for very small log ratios.
     """
-    raise NotImplementedError("TODO 9a: sampled KL estimators")
+    dtype = torch.promote_types(log_p.dtype, log_q.dtype)
+    if dtype in (torch.float16, torch.bfloat16):
+        dtype = torch.float32
+    log_p = log_p.to(dtype)
+    log_q = log_q.to(dtype)
+    d = log_p - log_q
+
+    k1 = d * mask
+
+    k3 = torch.expm1(-d) + d
+    k3 = k3.clamp_min(0.0)
+    k3 = k3 * mask
+
+    return k1.detach(), k3.detach()
 
 
 def shape_token_rewards(kl: Tensor, scores: Tensor, mask: Tensor, beta: float) -> Tensor:
@@ -21,4 +34,19 @@ def shape_token_rewards(kl: Tensor, scores: Tensor, mask: Tensor, beta: float) -
     on each row's last valid token, not necessarily the last column.
     A row with no valid token receives no score. Masked positions are zero.
     """
-    raise NotImplementedError("TODO 9b: token reward shaping")
+    rewards = -beta * kl
+    rewards = rewards * mask
+
+    B, T = mask.shape
+
+    # Add scores to the last valid token in each row
+    positions = torch.arange(T, device=mask.device).expand(B, T) # [B, T]
+    last_indices = (positions * mask).max(dim=1).values  # [B]
+
+    last_mask = mask & (positions == last_indices.unsqueeze(1))
+
+    score_bonus = last_mask.to(rewards.dtype) * scores.unsqueeze(1)
+
+    rewards = rewards + score_bonus
+
+    return rewards.detach()
