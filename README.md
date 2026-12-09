@@ -18,7 +18,7 @@
 | `05b` SFT / Mid-training | [5. Masked SFT](exercises/5_masked_sft.py) |
 | `06` PPO | [6. PPO](exercises/6_ppo.py)，再做 [7. KL 与 token reward](exercises/7_kl_estimators.py) |
 | `07` DPO | [8. DPO](exercises/8_dpo.py) |
-| `08` GRPO | [9. GRPO](exercises/9_grpo.py) |
+| `08` GRPO | [9. GRPO / RLOO / REINFORCE++](exercises/9_grpo.py) |
 | `10` DAPO / Dr. GRPO | [10. RLVR 变体](exercises/10_rlvr_variants.py)：先写 `informative_groups`、`dapo_loss`、`dr_grpo_loss` |
 | `11` GSPO | 第 10 题接着写 `gspo_loss` |
 | `12` CISPO | 第 10 题最后写 `cispo_loss` |
@@ -40,11 +40,13 @@
 
 跨章共用一题时，先完成当前章的函数，不用提前实现后续章节的内容；整题测试里的后续函数可以等对应章节再补。
 
+第 9 题对比三种信用分配：[RLOO](https://aclanthology.org/2024.acl-long.662/) 用同组其他回答作基线，按回答求和 token log-prob；GRPO 在同组内标准化；[REINFORCE++](https://arxiv.org/abs/2501.03262) 把第 7 题的 shaped token rewards 转成 reward-to-go，再用全批有效 token 做标准化。最后的 REINFORCE++-Baseline 小题只比较 advantage：先组内中心化，再在整个 batch 上标准化，不实现独立 KL loss。
+
 题型参考 [Stanford CS336 Alignment](https://github.com/stanford-cs336/assignment5-alignment)、[TRL](https://huggingface.co/docs/trl/grpo_trainer) 和 [verl 多轮掩码](https://verl.readthedocs.io/en/latest/sglang_multiturn/multiturn.html)。局部信用的来源见 [Tree-GRPO](https://arxiv.org/abs/2509.21240)、[GiGPO](https://arxiv.org/abs/2505.10978) 和 [VinePPO](https://arxiv.org/abs/2410.01679)。这些是自拟练习，不是公司原题，也不是论文端到端复现。
 
 ## 验收
 
-在服务器的项目副本根目录，用项目 `.venv` 在 **CPU** 上运行。只依赖 PyTorch，不加载模型、不准备数据、不占用 GPU。
+在本地仓库根目录，用项目 `.venv` 在 **CPU** 上运行。只依赖 PyTorch，不需要服务器、模型、数据或 GPU。
 
 ```bash
 # 按题号测单题，默认测试你写的练习
@@ -57,6 +59,6 @@ bash run-test
 POSTTRAINLAB_TARGET=reference bash run-test
 ```
 
-用 VS Code Remote SSH 打开服务器上的项目目录后，打开并保存当前题目文件，按 `⌘⇧B`（Windows/Linux 为 `Ctrl+Shift+B`），或从 `Terminal > Run Task` 选择 `PostTrainLab: Run current exercise tests`。任务只运行当前题对应的测试。
+用 VS Code 打开本地仓库后，打开并保存当前题目文件，按 `⌘⇧B`（Windows/Linux 为 `Ctrl+Shift+B`），或从 `Terminal > Run Task` 选择 `PostTrainLab: Run current exercise tests`。任务只运行当前题对应的测试。
 
 未完成会报 `NotImplementedError`，这是题库的初始状态。测试检查数值、掩码和梯度，而不是只看代码能否运行。
