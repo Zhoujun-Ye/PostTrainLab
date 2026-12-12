@@ -12,6 +12,9 @@ if [[ $# -eq 1 ]]; then
     topic=${topic%.py}
     topic=${topic#test_}
     if [[ $topic =~ ^[0-9]+$ ]]; then
+        if [[ ${#topic} -eq 1 ]]; then
+            topic="0$topic"
+        fi
         matches=(tests/test_"${topic}"_*.py)
     else
         matches=(tests/test_"${topic}".py)
