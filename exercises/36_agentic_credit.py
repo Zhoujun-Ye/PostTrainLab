@@ -22,7 +22,7 @@ def gigpo_advantages(returns: Tensor, anchors: Tensor, mask: Tensor, episode_adv
     returns already contains discounted turn returns. anchors are integers
     and mask is bool, both [B, G, T]. Within each task B, standardize returns
     of all valid visits with the same anchor, using population std + std_eps.
-    Singletons get zero local credit. Add episode_advantages [B, G] plus the
+    Constant groups, including singletons, get zero local credit. Add episode_advantages [B, G] plus the
     step_weight-scaled local term. Never group across tasks; padding is zero.
     """
     raise NotImplementedError("TODO 36b: GiGPO anchor credit")

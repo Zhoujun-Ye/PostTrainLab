@@ -11,5 +11,5 @@ def sampled_kl(log_p, log_q, mask):
 def shape_token_rewards(kl, scores, mask, beta):
     indices = torch.arange(mask.size(1), device=mask.device).expand_as(mask)
     last = indices.masked_fill(~mask, -1).amax(dim=1, keepdim=True)
-    terminal_scores = (indices == last) * scores[:, None]
+    terminal_scores = torch.where(indices == last, scores[:, None], 0.)
     return terminal_scores - beta * kl.masked_fill(~mask, 0)

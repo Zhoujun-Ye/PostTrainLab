@@ -29,7 +29,8 @@ def optimal_baseline(rewards: Tensor, scores: Tensor) -> Tensor:
 def centered_gradients(rewards: Tensor, scores: Tensor) -> tuple[Tensor, Tensor]:
     """Return detached mean ascent vectors [D] with inclusive and LOO means.
 
-    N >= 2 i.i.d. observations from one prompt, shapes as above. Compare
+    Raise ValueError for N < 2. Use i.i.d. observations from one prompt.
+    Compare
     the two estimates to expose the bias from including one's own reward.
     """
     raise NotImplementedError("TODO 3: centered_gradients")

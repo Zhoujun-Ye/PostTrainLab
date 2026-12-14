@@ -12,7 +12,8 @@ def agentic_step(actor, optimizer, env, generator, *, max_turns, gamma=1.):
     ([1,L,V] logits). Sample one action with torch.multinomial(probs, 1,
     generator=generator). env.step(int_action) returns (observation_id,
     reward, terminated, truncated). Include final observation. Stop on
-    either flag or max_turns>=1. Action 0 is ordinary, not EOS.
+    either flag or after max_turns actions, whichever comes first.
+    Raise ValueError for max_turns < 1. Action 0 is ordinary, not EOS.
     Use zero bootstrap even at truncation. Minimize negative sum of
     action log-probs times discounted reward-to-go; never score observations.
     Clear gradients before backward and update once. Return detached

@@ -1,4 +1,4 @@
-"""23. Standalone gspo update. Do not import other exercises."""
+"""23. Standalone GSPO update. Do not import other exercises."""
 
 import torch
 import torch.nn.functional as F
@@ -6,9 +6,9 @@ import torch.nn.functional as F
 
 def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
               group_size, max_new_tokens, temperature=1., epochs=2, clip_eps=.2):
-    """Implement an independent rollout and update from scratch.
+    """Collect a rollout batch and perform one optimizer step per epoch.
 
-    Repeat each unpadded prompt [B,P] G=group_size times (G>=2).
+    Repeat each row of unpadded prompt_ids [B,P] G=group_size times (G>=2).
     Deterministic causal models map ids to logits [B*G,L,V]. Draw T
     (max_new_tokens) times using torch.multinomial(probs, 1, generator=generator)
     in prompt-major order, including rows already finished. Include EOS 0
@@ -18,12 +18,15 @@ def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
     For each epoch use frozen responses and one ratio per sequence:
     exponentiate mean valid log-ratio, clip as in PPO, minimize negative
     mean sequence gain.
-    Clear gradients before each backward. Return a dict of detached ids,
-    mask, old_log_probs, advantages (all [B,G,T], zeros outside mask
-    except ids), losses (1-D pre-step scalars, one per update).
-    Raise ValueError for G<2 or nonpositive horizon/update count.
+    Broadcast each response advantage over its valid tokens.
 
-    Sample autoregressively without gradients. For each update, teacher-force
+    Clear gradients before each backward. Return a dict of detached tensors:
+    ids (responses only), mask (bool), old_log_probs and advantages
+    have shape [B,G,T]; zero masked entries except in ids.
+    losses contains the pre-step loss for each epoch, shape [epochs].
+    Raise ValueError if group_size < 2 or max_new_tokens < 1 or epochs < 1.
+
+    Sample autoregressively without gradients. In each epoch, teacher-force
     the fixed prompt + sampled response in one differentiable batched
     forward. Position P-1+t predicts response token t. Preserve the full
     prefix; do not resample or backpropagate through generation.
@@ -32,7 +35,7 @@ def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
 
     Models may emit fp16/bf16. Compute probabilities, scores and losses
     in float32. Assume deterministic forwards (dropout disabled).
-    Require finite temperature > 0. Divide policy logits by temperature
-    for sampling AND replay.
+    Raise ValueError for nonfinite or nonpositive temperature.
+    Divide policy logits by temperature for sampling and replay.
     """
     raise NotImplementedError("TODO 23: implement the entire update")

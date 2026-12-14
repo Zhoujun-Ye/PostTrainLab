@@ -34,3 +34,8 @@ class UpdateTests(RolloutChecks, unittest.TestCase):
         std, mean = torch.std_mean(scores, 1, correction=0, keepdim=True)
         expected = (scores - mean) / (std + 1e-6)
         torch.testing.assert_close(result["advantages"][:, :, 0], expected)
+
+    def test_invalid_penalty_window(self):
+        for window in (-1, .5, 4):
+            with self.assertRaises(ValueError):
+                self.run_batch(length_window=window)

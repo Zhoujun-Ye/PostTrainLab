@@ -18,6 +18,7 @@ def corrected_ppo_loss(new: Tensor, old: Tensor, rollout: Tensor, mask: Tensor,
 
     Clip the policy-lag ratio only. Cap the engine correction above at cap
     before multiplying the gain. Divide by valid token count, not the sum
-    of weights. All inputs [B,T]; gradients only to new. Empty -> graph zero.
+    of weights. Tensor inputs are [B,T]; clip_eps and cap > 0 are scalars.
+    Only new gets gradients. No valid actions -> differentiable zero.
     """
     raise NotImplementedError("TODO 30b: TIS-weighted PPO")

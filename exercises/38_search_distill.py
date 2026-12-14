@@ -23,11 +23,14 @@ def search_distill_round(policy: nn.Module, optimizer: Optimizer, features: Tens
     empty splits or k < 1. Draw [B,k] answers for B training prompts with
     torch.multinomial (replacement=True). Use only train verifier decisions
     to distill. Search under no_grad. If any answer passes, recompute
-    train logits with gradients for imitation of the fixed candidates. Clear gradients; skip optimizer.step entirely if no success.
+    train logits with gradients for imitation of the fixed candidates.
+    Clear stale gradients. Step once if any candidate passes; otherwise
+    skip optimizer.step and return a scalar zero loss.
 
-    Return detached candidates, accepted, scalar loss, train coverage (any
-    verifier pass, averaged over prompts), and before/after: exact held-out
-    Pass@1 under the policy using truth, WITHOUT search. Never use held-out
-    results for training or checkpoint selection.
+    Return a dict of detached tensors: candidates and accepted [B,k],
+    plus scalars loss, coverage (fraction of training prompts with any
+    accepted sample), before and after (exact held-out Pass@1 using
+    truth without search). Never use held-out results for training or
+    checkpoint selection.
     """
     raise NotImplementedError("TODO 38b: search gain vs weight transfer")

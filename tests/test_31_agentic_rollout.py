@@ -35,3 +35,9 @@ class RolloutTests(unittest.TestCase):
         roles = torch.tensor([[0, 1, 2, 1, 3], [0, 2, 2, 3, 3]])
         torch.testing.assert_close(topic.action_mask(roles),
                                    torch.tensor([[False, True, False, True, False], [False] * 5]))
+
+    def test_invalid_turn_budget_does_not_reset(self):
+        env = Mock()
+        with self.assertRaises(ValueError):
+            topic.collect_rollout(env, Mock(), max_turns=0)
+        env.reset.assert_not_called()

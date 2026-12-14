@@ -36,3 +36,10 @@ class DistillTests(unittest.TestCase):
         targets = teacher.calls[0][2][:, 1:5][mask].log_softmax(-1)
         policy = (student.calls[-1][2][:, 1:5][mask] / .7).log_softmax(-1)
         torch.testing.assert_close(loss, (policy.exp() * (policy - targets)).sum(-1).mean())
+
+    def test_invalid_sampling_options(self):
+        model = TinyLM()
+        for horizon, temp in ((0, 1.), (2, float("nan"))):
+            with self.assertRaises(ValueError):
+                step(model, TinyLM(), torch.optim.SGD(model.parameters(), lr=.1),
+                     torch.tensor([[1]]), torch.Generator(), max_new_tokens=horizon, temperature=temp)

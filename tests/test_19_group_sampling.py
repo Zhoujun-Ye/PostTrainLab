@@ -35,3 +35,8 @@ class SamplingTests(unittest.TestCase):
         torch.testing.assert_close(raw, torch.tensor([.25, .0625]))
         torch.testing.assert_close(fresh, torch.tensor([.8, .2]))
         torch.testing.assert_close(retry, torch.tensor([.5, .5]))
+
+    def test_invalid_budget_or_group(self):
+        for size, budget in ((0, 1), (1, -1)):
+            with self.assertRaises(ValueError):
+                topic.sampling_stats(torch.tensor([.5]), torch.ones(1), size, budget)

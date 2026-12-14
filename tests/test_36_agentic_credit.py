@@ -23,3 +23,9 @@ class AgenticCreditTests(unittest.TestCase):
         credit = topic.gigpo_advantages(returns, anchors, mask, episode, step_weight=.75, std_eps=.25)
         torch.testing.assert_close(credit, torch.tensor([[[-.1, .5], [.1, 0.]], [[1., 1.], [-1., 0.]]]))
         self.assertFalse(credit.requires_grad)
+
+    def test_equal_visits_have_no_local_credit(self):
+        returns = torch.full((1, 1, 10), .1)
+        anchors = torch.zeros_like(returns, dtype=torch.long)
+        credit = topic.gigpo_advantages(returns, anchors, anchors == 0, torch.zeros(1, 1), 1.)
+        torch.testing.assert_close(credit, torch.zeros_like(returns), atol=0., rtol=0.)

@@ -4,7 +4,7 @@ from torch import Tensor
 
 
 def ppo_policy_loss(new_log_probs: Tensor, old_log_probs: Tensor, advantages: Tensor, clip_eps: float) -> Tensor:
-    """Return a scalar loss averaged over N valid items; inputs are [N].
+    """Return a scalar loss averaged over N valid items; tensor inputs are [N].
 
     Use the standard pessimistic clipped surrogate with a symmetric ratio
     band around one. Treat old_log_probs and advantages as fixed, even if
@@ -15,7 +15,8 @@ def ppo_policy_loss(new_log_probs: Tensor, old_log_probs: Tensor, advantages: Te
 def ppo_value_loss(values: Tensor, old_values: Tensor, targets: Tensor, mask: Tensor, clip_eps: float) -> Tensor:
     """Return the clipped value loss with the conventional factor 1/2.
 
-    Every input is [B, T]; mask is bool with at least one valid token.
+    Tensor inputs are [B,T]; clip_eps is a scalar. The bool mask
+    contains at least one valid token.
     Compare the squared errors from the raw prediction and the prediction
     clipped around old_values. Use the larger error at each valid token
     and average over valid tokens. Only values receives gradients.

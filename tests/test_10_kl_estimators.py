@@ -43,3 +43,8 @@ class KLTests(unittest.TestCase):
             torch.testing.assert_close(estimate, torch.zeros_like(p))
         rewards = shape_token_rewards(p, torch.tensor([1.]), mask, .5)
         torch.testing.assert_close(rewards, torch.tensor([[1.5, 0., 0.]]))
+
+    def test_unused_nan_score_does_not_leak_into_empty_row(self):
+        mask = torch.zeros(1, 2, dtype=torch.bool)
+        result = shape_token_rewards(torch.ones(1, 2), torch.tensor([torch.nan]), mask, .1)
+        torch.testing.assert_close(result, torch.zeros(1, 2))

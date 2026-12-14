@@ -149,3 +149,11 @@ class RolloutChecks:
         with self.assertRaises(ValueError):
             self.run_batch()
         self.assertFalse(self.opt.state)
+
+    def test_optimizer_step_count_matches_loss_history(self):
+        fixed = self.algorithm in ("reinforce", "rloo")
+        steps = []
+        self.opt.register_step_post_hook(lambda *_: steps.append(1))
+        result = self.run_batch(**({} if fixed else {"epochs": 3}))
+        self.assertEqual(len(steps), 1 if fixed else 3)
+        self.assertEqual(result["losses"].shape, (len(steps),))

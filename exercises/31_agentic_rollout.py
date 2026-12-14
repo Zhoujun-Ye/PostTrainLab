@@ -8,7 +8,8 @@ from exercises._agentic_types import Environment, Policy, Rollout
 def collect_rollout(env: Environment, policy: Policy, max_turns: int) -> Rollout:
     """Use the provided in-memory environment and policy, never external tools.
 
-    max_turns >= 1. Reset once; pass the full immutable history (initial
+    Raise ValueError before reset for max_turns < 1. Otherwise reset once.
+    Pass the full immutable history (initial
     observation, then action/observation pairs) to policy at each turn.
     env.step returns observation, reward, terminated, truncated. Keep the final
     transition; stop on either flag or budget. A real terminal takes priority.

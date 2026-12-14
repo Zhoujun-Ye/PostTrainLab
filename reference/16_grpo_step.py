@@ -1,4 +1,4 @@
-"""16. Standalone grpo update. Do not import other exercises."""
+"""16. Standalone GRPO update. Do not import other exercises."""
 
 import math
 
@@ -9,9 +9,9 @@ import torch.nn.functional as F
 def grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
               group_size, max_new_tokens, temperature=1., epochs=2, clip_eps=.2,
               reference=None, beta=0.):
-    """Implement an independent rollout and update from scratch.
+    """Collect a rollout batch and perform one optimizer step per epoch.
 
-    Repeat each unpadded prompt [B,P] G=group_size times (G>=2).
+    Repeat each row of unpadded prompt_ids [B,P] G=group_size times (G>=2).
     Deterministic causal models map ids to logits [B*G,L,V]. Draw T
     (max_new_tokens) times using torch.multinomial(probs, 1, generator=generator)
     in prompt-major order, including rows already finished. Include EOS 0
@@ -23,13 +23,17 @@ def grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
     for beta>0 require a frozen reference. Add beta times sampled k3
     per token before reduction, using ref minus CURRENT log-prob as
     the log-ratio (same temperature). Keep gradients through current.
-    With beta=0 skip the reference entirely.
-    Clear gradients before each backward. Return a dict of detached ids,
-    mask, old_log_probs, advantages (all [B,G,T], zeros outside mask
-    except ids), losses (1-D pre-step scalars, one per update).
-    Raise ValueError for G<2 or nonpositive horizon/update count.
+    With beta=0 skip the reference entirely. Raise ValueError for
+    negative beta or for beta>0 without a reference.
+    Broadcast each response advantage over its valid tokens.
 
-    Sample autoregressively without gradients. For each update, teacher-force
+    Clear gradients before each backward. Return a dict of detached tensors:
+    ids (responses only), mask (bool), old_log_probs and advantages
+    have shape [B,G,T]; zero masked entries except in ids.
+    losses contains the pre-step loss for each epoch, shape [epochs].
+    Raise ValueError if group_size < 2 or max_new_tokens < 1 or epochs < 1.
+
+    Sample autoregressively without gradients. In each epoch, teacher-force
     the fixed prompt + sampled response in one differentiable batched
     forward. Position P-1+t predicts response token t. Preserve the full
     prefix; do not resample or backpropagate through generation.
@@ -38,13 +42,13 @@ def grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
 
     Models may emit fp16/bf16. Compute probabilities, scores and losses
     in float32. Assume deterministic forwards (dropout disabled).
-    Require finite temperature > 0. Divide policy logits by temperature
-    for sampling AND replay.
+    Raise ValueError for nonfinite or nonpositive temperature.
+    Divide policy logits by temperature for sampling and replay.
     """
     if not math.isfinite(temperature) or temperature <= 0:
         raise ValueError("Expected positive finite temperature")
     if group_size < 2 or max_new_tokens < 1 or epochs < 1:
-        raise ValueError("Invalid rollout or update count")
+        raise ValueError("Expected group_size >= 2 and positive max_new_tokens and epochs")
     if beta < 0 or (beta > 0 and reference is None):
         raise ValueError("Nonnegative beta and reference required for KL")
     batch, length = prompt_ids.shape

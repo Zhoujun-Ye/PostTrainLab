@@ -2,6 +2,8 @@ from exercises._agentic_types import Rollout, Turn
 
 
 def collect_rollout(env, policy, max_turns):
+    if max_turns < 1:
+        raise ValueError("Expected a positive turn budget")
     initial = env.reset()
     history = [initial]
     turns = []

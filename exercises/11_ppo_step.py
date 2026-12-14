@@ -21,7 +21,8 @@ def ppo_step(actor: nn.Module, critic: nn.Module, reference: nn.Module, optimize
     Include the first EOS (ID 0); mask later draws. By default the horizon ends
     the episode. With bootstrap_truncated=True, a response without EOS
     is unfinished: ignore its verifier score and bootstrap from the
-    frozen critic AFTER the final token. EOS at the horizon is terminal. Call verify(ids, mask) once for terminal scores [B].
+    frozen critic AFTER the final token. EOS at the horizon is terminal.
+    Call verify(ids, mask) once for scores [B].
 
     Snapshot old selected log-probs and values. Apply sampled k1 reward KL,
     then GAE with zero terminal bootstrap. Zero padding in all returned
@@ -35,7 +36,7 @@ def ppo_step(actor: nn.Module, critic: nn.Module, reference: nn.Module, optimize
     Draw one token per row per step with torch.multinomial(..., 1,
     generator=generator), even after EOS. ids contains responses only.
     Models are deterministic. Use clip_eps for both policy and value.
-    Reject nonpositive horizon or epoch count with ValueError.
+    Raise ValueError if max_new_tokens < 1 or epochs < 1.
     Implement from scratch here, without importing earlier solutions.
 
     Sample autoregressively without gradients. For each update, teacher-force
@@ -47,7 +48,7 @@ def ppo_step(actor: nn.Module, critic: nn.Module, reference: nn.Module, optimize
 
     Models may emit fp16/bf16. Compute probabilities, scores and losses
     in float32. Assume deterministic forwards (dropout disabled).
-    Require finite temperature > 0. Divide policy logits by temperature
-    for sampling AND replay (reference too).
+    Raise ValueError for nonfinite or nonpositive temperature.
+    Divide policy logits by temperature for sampling and replay (reference too).
     """
     raise NotImplementedError("TODO 11: autoregressive PPO iteration")
