@@ -25,7 +25,15 @@ def optimal_baseline(rewards: Tensor, scores: Tensor) -> Tensor:
     Return zero when all scores vanish. This is a diagnostic, not an
     independent baseline for the very samples used to fit it.
     """
-    raise NotImplementedError("TODO 3b: score-weighted baseline")
+    with torch.no_grad():
+        r = rewards.detach() # [N]
+        s = scores.detach() # [N,D]
+        # Compute the optimal baseline b* = (sum_i R_i * S_i) / (sum_i S_i^2)
+        weights = s.square().sum(dim=-1) # [N]
+        denom = weights.sum() # scalar
+        if denom == 0:
+            return torch.tensor(0.0, device=rewards.device)
+        return (r * weights).sum() / denom # scalar
 
 
 def centered_gradients(rewards: Tensor, scores: Tensor) -> tuple[Tensor, Tensor]:
@@ -34,4 +42,18 @@ def centered_gradients(rewards: Tensor, scores: Tensor) -> tuple[Tensor, Tensor]
     N >= 2 i.i.d. observations from one prompt, shapes as above. Compare
     the two estimates to expose the bias from including one's own reward.
     """
-    raise NotImplementedError("TODO 3c: inclusive vs leave-one-out baseline")
+    with torch.no_grad():
+        r = rewards.detach() # [N]
+        s = scores.detach() # [N,D]
+        n = r.shape[0]
+        if n < 2:
+            raise ValueError(f"Expected N >= 2 observations, got {n}")
+        total = r.sum()
+        b_inc = total / n # scalar
+        b_loo = (total - r) / (n - 1) # [N]
+
+        adv_inc = r - b_inc # [N]
+        adv_loo = r - b_loo # [N]
+        grad_inc = (adv_inc.unsqueeze(-1) * s).mean(dim=0) # [D]
+        grad_loo = (adv_loo.unsqueeze(-1) * s).mean(dim=0) # [D]
+        return grad_inc, grad_loo
