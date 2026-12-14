@@ -23,7 +23,7 @@ def optimal_baseline(rewards: Tensor, scores: Tensor) -> Tensor:
     Return zero when all scores vanish. This is a diagnostic, not an
     independent baseline for the very samples used to fit it.
     """
-    raise NotImplementedError("TODO 3b: score-weighted baseline")
+    raise NotImplementedError("TODO 3: optimal_baseline")
 
 
 def centered_gradients(rewards: Tensor, scores: Tensor) -> tuple[Tensor, Tensor]:
@@ -32,4 +32,4 @@ def centered_gradients(rewards: Tensor, scores: Tensor) -> tuple[Tensor, Tensor]
     N >= 2 i.i.d. observations from one prompt, shapes as above. Compare
     the two estimates to expose the bias from including one's own reward.
     """
-    raise NotImplementedError("TODO 3c: inclusive vs leave-one-out baseline")
+    raise NotImplementedError("TODO 3: centered_gradients")

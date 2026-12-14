@@ -29,3 +29,11 @@ class ResponseLogProbsTests(unittest.TestCase):
                 logits = torch.tensor([[[4000., 0.], [0., 0.]]], dtype=dtype)
                 actual = response_log_probs(logits, torch.tensor([[0, 1]]), torch.tensor([[False, True]]))
                 torch.testing.assert_close(actual, torch.tensor([[0., -4000.]], dtype=torch.float32))
+
+    def test_unscored_logits_do_not_contaminate_backward(self):
+        logits = torch.tensor([[[float("nan"), 0.], [1., 0.], [0., 0.]]], requires_grad=True)
+        mask = torch.tensor([[False, False, True]])
+        result = response_log_probs(logits, torch.tensor([[1, 0, 1]]), mask)
+        result.sum().backward()
+        torch.testing.assert_close(logits.grad[:, 0], torch.zeros(1, 2))
+        self.assertTrue(torch.isfinite(result).all())
