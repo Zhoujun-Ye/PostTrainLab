@@ -8,8 +8,10 @@ def sft_step(actor, optimizer, ids, mask, *, micro_batch_size=None):
     """Run one optimizer update and return the detached scalar pre-step loss.
 
     Causal models return [batch,L,V]. ids and bool response mask are
-    [B,L]. Ignore prompt and right-padding positions. Skip empty rows.
+    [B,L]. Ignore prompt and right-padding positions. Rows without
+    response targets contribute neither loss nor token count.
     micro_batch_size limits rows per forward (None means full batch).
+    Raise ValueError if a supplied micro_batch_size is less than 1.
     Accumulate gradients across microbatches with ONE global valid-token
     denominator and step once. If all labels are masked, return zero
     without stepping (even with weight decay).

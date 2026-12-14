@@ -15,6 +15,7 @@ def gigpo_advantages(returns, anchors, mask, episode_advantages, step_weight, st
         for state in anchors[task][mask[task]].unique():
             group = (anchors[task] == state) & mask[task]
             outcomes = returns[task][group]
-            local[task][group] = (outcomes - outcomes.mean()) / (outcomes.std(correction=0) + std_eps)
+            std, mean = torch.std_mean(outcomes, correction=0)
+            local[task][group] = (outcomes - mean) / (std + std_eps)
     credit = episode_advantages[..., None] + step_weight * local
     return credit.masked_fill(~mask, 0)

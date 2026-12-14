@@ -32,7 +32,7 @@ def shape_token_rewards(kl: Tensor, scores: Tensor, mask: Tensor, beta: float) -
 
     Penalize each valid token by its beta-scaled KL; add scores [B] only
     on each row's last valid token, not necessarily the last column.
-    A row with no valid token receives no score. Masked positions are zero.
+    Ignore scores on empty rows, even if nonfinite. Masked positions are zero.
     """
     rewards = -beta * kl
     rewards = rewards * mask

@@ -30,7 +30,8 @@ def gae(rewards: Tensor, values: Tensor, terminated: Tensor, gamma: float, lam: 
 
 def n_step_returns(rewards: Tensor, values: Tensor, terminated: Tensor,
                    gamma: float, n: int) -> Tensor:
-    """Explicit detached [B,T] targets, same inputs as gae, n >= 1.
+    """Explicit detached [B,T] targets, same inputs as gae except n replaces lam.
+    Raise ValueError for n < 1.
 
     Sum up to n discounted rewards starting at each t. Bootstrap from the
     next value at the horizon or window end, never across termination.

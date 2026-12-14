@@ -43,3 +43,9 @@ class UpdateTests(unittest.TestCase):
         loss = step(actor, opt, ids, torch.zeros_like(ids, dtype=torch.bool))
         self.assertEqual(loss.item(), 0.)
         self.assertFalse(opt.state)
+
+    def test_invalid_microbatch_size(self):
+        actor = TinyLM()
+        ids = torch.tensor([[1, 2]])
+        with self.assertRaises(ValueError):
+            step(actor, torch.optim.SGD(actor.parameters(), lr=.1), ids, ids.bool(), micro_batch_size=0)

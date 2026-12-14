@@ -28,3 +28,12 @@ class MaskedSFTTests(unittest.TestCase):
         self.assertEqual(loss.item(), 0.)
         loss.backward()
         torch.testing.assert_close(logits.grad, torch.zeros_like(logits))
+
+    def test_low_precision_empty_and_nonempty(self):
+        for dtype in (torch.bfloat16, torch.float16):
+            for target in (-100, 1):
+                logits = torch.zeros(1, 2, 3, dtype=dtype, requires_grad=True)
+                loss = masked_sft_loss(logits, torch.tensor([[-100, target]]))
+                self.assertEqual(loss.dtype, torch.float32)
+                loss.backward()
+                self.assertTrue(torch.isfinite(logits.grad).all())

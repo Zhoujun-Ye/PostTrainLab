@@ -5,7 +5,10 @@ from torch import Tensor
 
 def turn_gae(rewards: Tensor, values: Tensor, next_values: Tensor, terminated: Tensor, truncated: Tensor,
              gamma: float, lam: float) -> tuple[Tensor, Tensor]:
-    """Return detached turn advantages and lambda-return targets, all [B, T].
+    """Return detached turn advantages and lambda-return targets, both [B,T].
+
+    rewards, values, next_values and the two bool flags are [B,T].
+    gamma and lam are scalars.
 
     No padding: each row is a window of transitions, possibly across resets.
     next_values scores the actual next observation before any reset. True

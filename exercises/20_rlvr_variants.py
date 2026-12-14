@@ -54,6 +54,7 @@ def overlong_penalty(lengths: Tensor, limit: int, window: int) -> Tensor:
     """Return float penalties with the same shape as integer lengths.
 
     Zero through limit-window; linear to -1 at limit; saturate beyond it.
-    Require 0 < window <= limit. Add to outcomes before computing credit.
+    Raise ValueError unless 0 < window <= limit. The caller adds the
+    penalty to outcomes before computing credit.
     """
     raise NotImplementedError("TODO 20f: DAPO soft length penalty")

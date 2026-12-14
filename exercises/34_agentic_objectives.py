@@ -1,4 +1,4 @@
-"""34. Observation-masked turn-level GSPO."""
+"""34. Turn-level GSPO and fault-aware multi-turn DAPO."""
 
 from torch import Tensor
 

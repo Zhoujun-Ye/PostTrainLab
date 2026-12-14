@@ -58,3 +58,8 @@ class EpisodeTests(unittest.TestCase):
         self.assertEqual(history.shape, (1, 3))
         self.assertEqual(returns.tolist(), [1.])
         self.assertEqual(len(self.actions), 1)
+
+    def test_invalid_budget(self):
+        actor = TinyLM()
+        with self.assertRaises(ValueError):
+            step(actor, torch.optim.SGD(actor.parameters(), lr=.1), self, torch.Generator(), max_turns=0)
