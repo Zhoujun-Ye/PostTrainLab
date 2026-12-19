@@ -1,0 +1,244 @@
+\chapter{Theoretical Synthesis: Unified Comparison of RL Post-Training Objectives}
+\label{ch:interview-research}
+
+Read the comparison in three steps: identify who generated the data, determine what distinguishes two actions, then inspect which terms receive gradients. Two implementations can agree on every logged reward and still update different tokens.
+
+\section{Unified Policy-Gradient Template}
+
+For sampled actor updates, the following expression collects the coefficients of log-probability gradients. It describes the update direction, not a loss to differentiate again. It excludes critic losses, separate regularizers and full-vocabulary distillation terms. Let $z_i$ denote a trajectory with its conditioning context implicit:
+\begin{equation}
+  \hat{g}(\theta)
+  \;=\;
+  \sum_{i=1}^{G}\sum_{t=1}^{|z_i|}
+  m_{i,t}\,w_{i,t}(\theta)\,\hat{A}_{i,t}\,\gradtheta \log \pitheta\!\left(z_{i,t} \mid z_{i,<t}\right).
+  \label{eq:unified-pg-template}
+\end{equation}
+The three scalar factors in \eqref{eq:unified-pg-template} cleanly separate distinct mathematical roles:
+\begin{itemize}
+  \item \textbf{Action mask $m_{i,t} \in \{0,1\}$:} restricts gradient updates to policy-generated tokens (setting $m_{i,t} = 0$ on prompts and external tool or environment observations in multi-turn POMDPs, and $m_{i,t} = 1$ on assistant tokens).
+  \item \textbf{Weight $w_{i,t}(\theta)$:} combines reduction factors, local probability ratios and clipping gates. It need not be a valid change of trajectory distribution (see \hyperref[sec:ppo-occupancy]{the occupancy error}).
+  \item \textbf{Advantage estimator $\hat{A}_{i,t}$:} supplies the credit-assignment signal---ranging from uncentered Monte Carlo returns, to learned critic GAE, to group-relative outcome baselines, to dense per-token teacher log-ratios, to tree- or state-grouped turn baselines.
+\end{itemize}
+
+Let $r_{i,t}(\theta) \coloneqq \frac{\pitheta(z_{i,t}\mid z_{i,<t})}{\piold(z_{i,t}\mid z_{i,<t})}$ denote the token-level importance ratio, $s_i(\theta) \coloneqq \bigl(\prod_{t} r_{i,t}(\theta)^{m_{i,t}}\bigr)^{1/L_i}$ the length-normalized sequence geometric-mean ratio (with $L_i = \sum_t m_{i,t}$), and $\Ind^{\mathrm{clip}}_{i,t}(\epsilon_{\mathrm{low}}, \epsilon_{\mathrm{high}})$ the PPO-style active-region indicator that equals $1$ when $r_{i,t}(\theta)$ is not clipped in the direction of $\hat{A}_{i,t}$ and $0$ otherwise. \Cref{tab:unified-rl-methods} aligns all twelve core methods under \eqref{eq:unified-pg-template}.
+
+\begin{table}[!htbp]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \renewcommand{\arraystretch}{1.24}
+  \rowcolors{2}{rlBgSlate}{white}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.115\linewidth}
+                  >{\raggedright\arraybackslash}p{0.205\linewidth}
+                  >{\raggedright\arraybackslash}p{0.215\linewidth}
+                  >{\raggedright\arraybackslash}p{0.115\linewidth}
+                  >{\raggedright\arraybackslash}p{0.125\linewidth}
+                  >{\raggedright\arraybackslash}p{\dimexpr0.225\linewidth-12\tabcolsep\relax}}
+    \toprule
+    \rowcolor{rlBgTeal}
+    \textbf{Method} & \textbf{Weight $w_{i,t}(\theta)$} & \textbf{Advantage $\hat{A}_{i,t}$} & \textbf{Clipping} & \textbf{KL / Reg.} & \textbf{Bias / Variance} \\
+    \midrule
+    \textbf{REINFORCE} &
+    $\frac{1}{G}$ (on-policy, $r_{i,t}=1$) &
+    $G_{i,t} - b(s_{i,t})$ &
+    None &
+    Optional &
+    Unbiased; high variance over long horizons. \\
+
+    \textbf{Actor--Critic / GAE} &
+    $\frac{1}{G}$ (on-policy) &
+    $\sum_{\ell \ge 0}(\gamma\lambda)^\ell \delta_{i,t+\ell}$ using $\Vphi$ &
+    None &
+    Optional entropy &
+    Low variance; critic approximation bias controlled by $\lambda$. \\
+
+    \textbf{PPO} &
+    $\frac{1}{N_{\mathrm{tok}}}\,r_{i,t}\,\Ind^{\mathrm{clip}}_{i,t}(\epsilon,\epsilon)$ &
+    Token-level GAE($\lambda$) via $\Vphi$ &
+    Token, symmetric $\epsilon$ &
+    Per-token KL penalty in reward or loss &
+    Low variance; critic bias + off-policy clip bias. \\
+
+    \textbf{GRPO} &
+    $\frac{1}{G L_i}\,r_{i,t}\,\Ind^{\mathrm{clip}}_{i,t}(\epsilon,\epsilon)$ &
+    $\frac{R_i - \bar{R}}{\hat{\sigma}_R}$ (constant in $t$) &
+    Token, symmetric $\epsilon$ &
+    $k_3$ loss penalty $\beta\,\hat{D}_{k_3}$ &
+    Critic-free; $1/L_i$ length bias and $1/\hat{\sigma}_R$ difficulty weighting. \\
+
+    \textbf{DAPO} &
+    $\frac{1}{\sum_j L_j}\,r_{i,t}\,\Ind^{\mathrm{clip}}_{i,t}(\epsilon_{\mathrm{low}},\epsilon_{\mathrm{high}})$ &
+    $\frac{R_i - \bar{R}}{\hat{\sigma}_R}$ (dynamic filtering) &
+    Token, asymmetric ($\epsilon_{\mathrm{high}} > \epsilon_{\mathrm{low}}$) &
+    $\beta = 0$ (no ref.\ KL) &
+    Removes $1/L_i$ length bias; wider upper clip preserves rare-token exploration. \\
+
+    \textbf{Dr.\ GRPO} &
+    $\frac{1}{G L_{\max}}\,r_{i,t}\,\Ind^{\mathrm{clip}}_{i,t}(\epsilon,\epsilon)$ &
+    $R_i - \bar{R}$ (no $\hat{\sigma}_R$ division) &
+    Token, symmetric $\epsilon$ &
+    Optional $k_3$ &
+    Eliminates both response-length bias and per-prompt std-dev bias. \\
+
+    \textbf{GSPO} &
+    $\frac{1}{G L_i}\,s_i(\theta)\,\Ind^{\mathrm{clip}}_{i}(\epsilon,\epsilon)$ &
+    Group-relative $\hat{A}_i$ &
+    Sequence-level on $s_i(\theta)$ &
+    Optional $k_3$ &
+    Damps token ratio outliers ($O(1/L_i)$ sensitivity); cancels opposite token shifts. \\
+
+    \textbf{CISPO} &
+    $\frac{1}{Z}\,\sg{\clip(r_{i,t}, 1-\epsilon_{\mathrm{low}}, 1+\epsilon_{\mathrm{high}})}$ &
+    Group-relative $\hat{A}_i$ &
+    Token weight cap (non-zero grad) &
+    Optional $k_3$ &
+    Retains gradient support on all tokens; no hard per-token trust-region stop. \\
+
+    \textbf{OPD} &
+    On-policy / clipped $w_{i,t}(\theta)$ on student rollouts &
+    $\log \pi_{\mathrm{teacher}}(z_{i,t}\mid z_{i,<t}) - \log \pitheta(z_{i,t}\mid z_{i,<t})$ &
+    Token (PPO / DAPO / CISPO) &
+    Implicit reverse KL to $\pi_{\mathrm{teacher}}$ &
+    Dense feedback; large teacher--student log-ratios can be noisy. \\
+
+    \textbf{MT-GRPO / MT-GSPO} &
+    Masked token $r_{i,t}$ or turn ratio $s_{i,k}(\theta)$ ($m_{i,t}=0$ on env) &
+    Episode-level $\hat{A}_i$ across all assistant turns &
+    Token or turn-level &
+    Optional $k_3$ &
+    Prevents env-token gradient leakage; coarse episode credit across turns. \\
+
+    \textbf{Tree-GRPO} &
+    Masked token $r_{i,t}$ on branched tree rollouts &
+    $\hat{V}(v_b) - \hat{V}(u)$ at shared prefix node $u$ &
+    Token / turn &
+    Optional $k_3$ &
+    Shared-prefix comparison; including a branch in its own baseline can shrink the signal. \\
+
+    \textbf{GiGPO} &
+    Masked token $r_{i,t}$ on independent rollouts &
+    $\hat{A}_i^{\mathrm{ep}} + \omega\,\hat{A}_{i,k}^{\mathrm{step}}$ (revisited-state group) &
+    Token / turn &
+    Optional $k_3$ &
+    Fork-free turn credit; step-group variance depends on state-revisit frequency. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Unified comparison of RL post-training objectives as instances of the weighted score-function estimator \eqref{eq:unified-pg-template}.}
+  \label{tab:unified-rl-methods}
+\end{table}
+
+\section{Taxonomy of KL Divergences in Post-Training}
+
+Forward and reverse KL are two directions of comparison. The statistic $k_3$ is an estimator, not a third divergence. Below, assume common positive support and a fixed target. For token losses, interpret $y$ as one action at a fixed prefix. The identities do not automatically carry over to stale samples or to gradients through prefix occupancy.
+
+\subsection{Exact Gradient Formulas}
+
+Let $p$ be a fixed target or reference distribution (such as the data distribution, a verified search distribution $\mathcal{S}(\pi^{(k)})$, a teacher $\pi_{\mathrm{teacher}}$, or $\piref$), and let $\pitheta$ be the parameterized policy.
+
+\begin{enumerate}
+  \item \textbf{Forward KL $\KL{p}{\pitheta}$ (SFT, RFT):}
+  Expanding $\KL{p}{\pitheta} = \sum_y p(y)\log p(y) - \sum_y p(y)\log \pitheta(y)$ and differentiating with respect to $\theta$ (the entropy of $p$ has zero gradient) gives
+  \begin{equation}
+    \gradtheta \KL{p}{\pitheta}
+    \;=\;
+    -\Expect[y \sim p]{\gradtheta \log \pitheta(y)}.
+    \label{eq:grad-forward-kl}
+  \end{equation}
+  Because the expectation is taken under $p$, any $y$ with $p(y) > 0$ and $\pitheta(y) \to 0$ drives the loss to $+\infty$, forcing $\pitheta$ to cover the entire support of $p$ (\emph{mode-covering}).
+
+  \item \textbf{Reverse KL $\KL{\pitheta}{p}$ (RLHF, OPD):}
+  Differentiating $\KL{\pitheta}{p} = \sum_y \pitheta(y)\log\frac{\pitheta(y)}{p(y)}$ via the product rule and substituting $\gradtheta \pitheta(y) = \pitheta(y)\gradtheta \log \pitheta(y)$ yields
+  \begin{align}
+    \gradtheta \KL{\pitheta}{p}
+    &= \sum_{y} \left[\left(\gradtheta \pitheta(y)\right)\log\frac{\pitheta(y)}{p(y)} + \pitheta(y)\,\frac{\gradtheta \pitheta(y)}{\pitheta(y)}\right] \nonumber \\
+    &= \sum_{y} \pitheta(y)\,\log\frac{\pitheta(y)}{p(y)}\,\gradtheta \log \pitheta(y)
+       + \sum_{y} \pitheta(y)\,\gradtheta \log \pitheta(y) \nonumber \\
+    &= \Expect[y \sim \pitheta]{\log\frac{\pitheta(y)}{p(y)}\,\gradtheta \log \pitheta(y)},
+    \label{eq:grad-reverse-kl}
+  \end{align}
+  where the second sum vanishes identically because $\sum_y \pitheta(y)\gradtheta \log \pitheta(y) = \sum_y \gradtheta \pitheta(y) = \gradtheta(1) = 0$. Because the expectation is taken under $\pitheta$, regions where $p(y) \approx 0$ are heavily penalized whenever $\pitheta(y) > 0$, while modes of $p$ where $\pitheta(y) = 0$ incur zero penalty (\emph{mode-seeking} / \emph{zero-forcing}).
+
+  \item \textbf{Schulman's $k_3$ estimator (GRPO / loss-level KL penalty):}
+  Define the density ratio $\rho_\theta(y) \coloneqq \frac{\piref(y)}{\pitheta(y)}$ and the per-sample estimator evaluated on $y \sim \pitheta$:
+  \begin{equation}
+    \hat{D}_{k_3}(y; \theta)
+    \;\coloneqq\;
+    \rho_\theta(y) - 1 - \log \rho_\theta(y)
+    \;=\;
+    \frac{\piref(y)}{\pitheta(y)} - 1 - \log\frac{\piref(y)}{\pitheta(y)}.
+    \label{eq:k3-def-appendix}
+  \end{equation}
+  Because $u - 1 - \log u \ge 0$ for all $u > 0$ (with equality iff $u = 1$), $\hat{D}_{k_3}(y; \theta) \ge 0$ pointwise. Taking expectations under $y \sim \pitheta$ shows that it is \emph{unbiased in value for the reverse KL}:
+  \begin{align}
+    \Expect[y \sim \pitheta]{\hat{D}_{k_3}(y; \theta)}
+    &= \Expect[y \sim \pitheta]{\frac{\piref(y)}{\pitheta(y)}} - 1 - \Expect[y \sim \pitheta]{\log\frac{\piref(y)}{\pitheta(y)}} \nonumber \\
+    &= \left(\sum_{y} \pitheta(y)\,\frac{\piref(y)}{\pitheta(y)}\right) - 1 + \Expect[y \sim \pitheta]{\log\frac{\pitheta(y)}{\piref(y)}} \nonumber \\
+    &= 1 - 1 + \KL{\pitheta}{\piref}
+     \;=\; \KL{\pitheta}{\piref}.
+    \label{eq:k3-unbiased-value}
+  \end{align}
+  However, when $\hat{D}_{k_3}(y;\theta)$ is added directly to a surrogate loss on fixed samples $y \sim \sg{\pitheta}$, backpropagation differentiates \emph{through} $\rho_\theta(y)$ without differentiating the sampling distribution. Using $\gradtheta \rho_\theta(y) = -\rho_\theta(y)\gradtheta \log \pitheta(y)$ and $\gradtheta \log \rho_\theta(y) = -\gradtheta \log \pitheta(y)$ yields
+  \begin{align}
+    \Expect[y \sim \sg{\pitheta}]{\gradtheta \hat{D}_{k_3}(y; \theta)}
+    &= \Expect[y \sim \pitheta]{\bigl(-\rho_\theta(y) + 1\bigr)\gradtheta \log \pitheta(y)} \nonumber \\
+    &= -\Expect[y \sim \pitheta]{\frac{\piref(y)}{\pitheta(y)}\,\gradtheta \log \pitheta(y)}
+       + \underbrace{\Expect[y \sim \pitheta]{\gradtheta \log \pitheta(y)}}_{=\,0} \nonumber \\
+    &= -\sum_{y} \piref(y)\,\gradtheta \log \pitheta(y)
+     \;=\; -\Expect[y \sim \piref]{\gradtheta \log \pitheta(y)}
+     \;=\; \gradtheta \KL{\piref}{\pitheta}.
+    \label{eq:k3-forward-grad}
+  \end{align}
+  Thus, $\hat{D}_{k_3}$ exhibits an exact value--gradient duality: its expected \emph{value} equals the reverse KL $\KL{\pitheta}{\piref}$, whereas its pathwise \emph{gradient} (holding samples fixed) is an unbiased estimator of the \emph{forward KL} gradient $\gradtheta \KL{\piref}{\pitheta}$.
+\end{enumerate}
+
+\begin{table}[!htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{5pt}
+  \renewcommand{\arraystretch}{1.28}
+  \rowcolors{2}{rlBgSlate}{white}
+  \begin{tabular}{>{\raggedright\arraybackslash}p{0.16\linewidth}
+                  >{\raggedright\arraybackslash}p{0.20\linewidth}
+                  >{\raggedright\arraybackslash}p{0.28\linewidth}
+                  >{\raggedright\arraybackslash}p{\dimexpr0.36\linewidth-8\tabcolsep\relax}}
+    \toprule
+    \rowcolor{rlBgTeal}
+    \textbf{Divergence / Est.} & \textbf{Expected Value} & \textbf{Exact Gradient w.r.t.\ $\theta$} & \textbf{Support Geometry \& Use} \\
+    \midrule
+    \textbf{Forward KL} &
+    $\KL{p}{\pitheta}$ &
+    $-\Expect[y \sim p]{\gradtheta \log \pitheta(y)}$ &
+    Mode-covering (mean-seeking); SFT, RFT, search-to-weights projection. \\
+
+    \textbf{Reverse KL} &
+    $\KL{\pitheta}{p}$ &
+    $\Expect[y \sim \pitheta]{\log\frac{\pitheta(y)}{p(y)}\,\gradtheta \log \pitheta(y)}$ &
+    Mode-seeking (zero-forcing); RLHF KL penalty, on-policy distillation (OPD). \\
+
+    \textbf{$k_3$ Estimator} (pathwise) &
+    $\KL{\pitheta}{\piref}$ (unbiased reverse KL) &
+    $\Expect[y \sim \pitheta]{\bigl(1 - \frac{\piref(y)}{\pitheta(y)}\bigr)\gradtheta \log \pitheta(y)} = \gradtheta \KL{\piref}{\pitheta}$ &
+    Non-negative pointwise; unbiased value for reverse KL, unbiased pathwise gradient for forward KL (GRPO). \\
+    \bottomrule
+  \end{tabular}
+  \caption{Side-by-side comparison of KL divergences and the $k_3$ estimator in LLM post-training.}
+  \label{tab:kl-taxonomy}
+\end{table}
+
+\section{Fundamental Theoretical Trade-offs}
+
+The following distinctions matter when interpreting a training run:
+
+\begin{enumerate}
+  \item \textbf{Bias vs.\ variance in advantage estimation.}
+  A complete on-policy return avoids bootstrap error. A well-chosen action-independent baseline can reduce variance; a poor one can increase it. GAE with $\lambda<1$ also uses estimates at future states, so critic errors can change the expected direction. Group methods replace learned predictions with sibling samples: distinguish the constant shrinkage of inclusive centering from the prompt-dependent scaling of standardization.
+
+  \item \textbf{Trust-region conservatism vs.\ off-policy staleness.}
+  A token ratio corrects the action distribution at a fixed prefix. Correcting an entire trajectory under shared environment dynamics requires the product of action ratios and adequate support. PPO clips only the favorable side: above the upper threshold, positive advantages lose their local gradient while negative advantages remain active. Other tokens can still move shared parameters. Measure the realized \mbox{policy change separately}.
+
+  \item \textbf{Mode-covering vs.\ mode-seeking divergence.}
+  With unrestricted capacity and a positive target, both KL directions have the same optimum. Their differences matter under constraints or incomplete optimization. Forward KL cannot teach a correct mode missing from the demonstrations. Unregularized RLVR maximizes expected reward, not a divergence to a teacher. Neither KL direction guarantees an improvement in Pass@1 or Pass@$k$.
+
+  \item \textbf{Exploration support vs.\ credit-assignment horizon.}
+  Equal rewards erase the centered outcome term in GRPO, not all policy gradients. A teacher may still distinguish two failed attempts. Conversely, a mixed group tells us which trajectory won, not which decision mattered. To locate the bottleneck, branch from the same prefix with the same remaining budget. If alternative actions change success rates but episode scores rarely distinguish them in ordinary batches, finer credit may help. If every branch fails, first test the continuation policy and verifier before blaming credit assignment.
+\end{enumerate}

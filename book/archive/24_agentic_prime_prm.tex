@@ -1,0 +1,66 @@
+% Historical draft; excluded from the handbook build.
+\chapter{Process Rewards and PRIME}
+\label{ch:agentic-prime}
+
+A recurring dream in long-horizon RL is replacing sparse terminal rewards ($R \in \{0, 1\}$ at Turn~30) with \textbf{dense process rewards} $r_k$ at every turn $k = 1, \dots, T$. Yet naive Process Reward Models (PRMs) fail catastrophically in multi-turn agents. This chapter explains \emph{why} explicit PRMs get hacked, how to design safe \textbf{potential-based verifiable shaping}, and how \textbf{PRIME} derives dense \textbf{implicit process rewards} online using only binary outcome labels.
+
+\section{Why Learned PRMs Get Hacked in Multi-Turn Agents}
+
+\begin{pitfall}[The Infinite Diagnostic Loop Glitch]
+  In single-turn math, a response length is bounded and a learned PRM scores static reasoning steps. In a multi-turn agent, the policy can \emph{extend the episode arbitrarily} to farm intermediate PRM rewards! If a learned PRM gives $+0.15$ whenever the agent ``runs a thoughtful diagnostic command,'' RL rapidly discovers an infinite-money glitch: run $30$ polite diagnostic commands in a row to harvest $+4.5$ in process rewards without ever making a risky code edit that might fail!
+\end{pitfall}
+
+\section{Safe Explicit Shaping: Potential-Based Verifiable Progress}
+
+If you add explicit intermediate rewards, obey two strict mathematical guardrails from classic RL theory (Ng, Harada \& Russell's \textbf{Potential-Based Reward Shaping}):
+\begin{enumerate}
+  \item \textbf{Telescoping Verifiable Progress:} Define shaping as the \emph{change} in a verifiable potential function $\Phi(s_k)$—for example, unit-test pass rate $\Phi(s_k) = \text{pass\_rate}_k \in [0, 1]$:
+  \begin{equation}
+    r_k^{\mathrm{shape}} = \alpha \Bigl(\Phi(s_{k+1}) - \Phi(s_k)\Bigr).
+  \end{equation}
+  Because $\sum_{k=1}^{T} (\Phi(s_{k+1}) - \Phi(s_k)) = \Phi(s_{T+1}) - \Phi(s_1)$, oscillating tests back and forth nets \textbf{strictly zero}—making reward farming mathematically impossible!
+  \item \textbf{The Shaping Budget Rule:} Keep $\alpha < 1$ so total cumulative shaping stays strictly smaller than the terminal success reward $R(\Traj) = 1$: the agent can never earn more by partial progress than by actually solving the task.
+\end{enumerate}
+
+\section{PRIME: Implicit Process Rewards From Outcome Labels Only}
+
+What if you want dense turn-level process rewards \emph{without} human step-level labels and \emph{without} offline PRM hacking? \textbf{PRIME} (\emph{Process Reinforcement through Implicit Rewards}) achieves this by repurposing DPO's closed-form reward identity (\cref{eq:dpo-reward}) into an \textbf{online implicit PRM}:
+
+\begin{definition}{PRIME Implicit Process Reward and Online Outcome Loss}{prime}
+  Maintain an online implicit-reward model $\pi_\psi$ (initialized from $\piref$). Define the \textbf{implicit turn-level reward} of turn $a_k$ as:
+  \begin{equation}
+    r_\psi(h_k, a_k) = \beta \log \frac{\pi_\psi(a_k \mid h_k)}{\piref(a_k \mid h_k)}.
+  \end{equation}
+  Train $\pi_\psi$ online using \textbf{only binary terminal outcome labels} $R(\Traj) \in \{0, 1\}$ by minimizing the sequence-level binary cross-entropy loss over the sum of implicit turn rewards $S_\psi(\Traj) = \sum_{k=1}^{T} r_\psi(h_k, a_k)$:
+  \begin{equation}
+    \mathcal{L}_{\mathrm{PRIME}}(\psi) = -\Expect[\Traj]{R(\Traj)\log \sigma\!\bigl(S_\psi(\Traj)\bigr) + \bigl(1 - R(\Traj)\bigr)\log\!\Bigl(1 - \sigma\!\bigl(S_\psi(\Traj)\bigr)\Bigr)}.
+  \end{equation}
+\end{definition}
+
+\begin{intuition}[Design Motivation: Why Parameterize the PRM as $\beta \log(\pi_\psi / \piref)$ Instead of a Classifier Head?]
+  Training a conventional Process Reward Model requires expensive human labels on \emph{every intermediate step}, and an offline PRM is quickly hacked once $\pitheta$ drifts. PRIME exploits a key algebraic property of DPO's implicit reward (\cref{eq:dpo-reward}): because $\log \frac{\pi_\psi(\Traj \mid x)}{\piref(\Traj \mid x)} = \sum_{k=1}^T \log \frac{\pi_\psi(a_k \mid h_k)}{\piref(a_k \mid h_k)}$ \textbf{decomposes additively across turns}, training $\pi_\psi$ with \emph{only} terminal binary labels $R(\Traj)$ automatically distributes credit across individual turns—and updating $\pi_\psi$ online on live rollouts closes the hacking loop.
+\end{intuition}
+
+\begin{algorithm}[htbp]
+  \caption{PRIME: Online Implicit Process Supervision for Agentic RL}
+  \label{alg:prime}
+  \begin{algorithmic}[1]
+    \Require Policy $\pitheta$, Implicit PRM $\pi_\psi$ (init from $\piref$), Frozen $\piref$, Environment $\mathcal{E}$, Verifier $R$
+    \For{iteration $= 1, 2, \dots$}
+      \State Roll out multi-turn trajectories $\{\Traj_i\}_{i=1}^G \sim \piold, \mathcal{E}$ and evaluate binary outcomes $R_i \in \{0, 1\}$
+      \State Compute implicit turn rewards $r_\psi(h_{i,k}, a_{i,k}) = \beta \log \frac{\pi_\psi(a_{i,k} \mid h_{i,k})}{\piref(a_{i,k} \mid h_{i,k})}$ on masked action tokens
+      \State \textbf{Update Implicit PRM $\psi$:} Minimize $\mathcal{L}_{\mathrm{PRIME}}(\psi)$ using only the terminal labels $R_i$
+      \State Compute combined turn advantages: $\hat{A}_{i,k} = \hat{A}_i^{\mathrm{outcome}} + \lambda_{\mathrm{PRM}} \, \hat{A}_{i,k}^{\mathrm{PRIME}}$ (using $r_\psi$ returns)
+      \State \textbf{Update Policy $\theta$:} Ascend masked clipped surrogate (DAPO / GSPO / CISPO) with $\hat{A}_{i,k}$
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{intuition}[Beginner Walkthrough: How PRIME Automatically Splits 1 Bit Into Dense Turn Credit]
+  Look at $\mathcal{L}_{\mathrm{PRIME}}(\psi)$: it only ever sees $R(\Traj) \in \{0, 1\}$, yet predicts success from the \emph{sum} $\sum_k r_\psi(h_k, a_k)$. Across thousands of live trajectories:
+  \begin{itemize}
+    \item Routine setup turns (\texttt{ls}, \texttt{git status}) appear equally in winners and losers, so $\pi_\psi$ keeps $r_\psi \approx 0$.
+    \item Decisive turns that strongly separate winners from losers (e.g., writing a minimal reproduction test before editing) automatically earn $r_\psi > 0$, while fatal anti-patterns earn $r_\psi < 0$!
+  \end{itemize}
+  Crucially, because $\pi_\psi$ trains \textbf{online} on live rollouts from $\pitheta$, whenever $\pitheta$ tries to hack a spurious turn, those hacked trajectories fail the verifier ($R = 0$) and immediately retrain $\pi_\psi$ to penalize the hack!
+\end{intuition}

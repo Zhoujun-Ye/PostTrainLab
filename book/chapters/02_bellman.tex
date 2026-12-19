@@ -1,0 +1,245 @@
+\chapter{Bellman Equations}
+
+The defining structural property of discounted returns is temporal recursion. Separating the $k = 0$ term from the definition of $\Ret[t]$, shifting the summation index via $m = k - 1$ (so $k = m + 1$, with $m$ running from $0$ to $T - t - 2 = T - (t+1) - 1$), and factoring out $\gamma$ yields
+\begin{align}
+  \Ret[t]
+  &= \sum_{k=0}^{T-t-1} \gamma^k R_{t+k+1} \nonumber \\
+  &= \gamma^0 R_{t+0+1} + \sum_{k=1}^{T-t-1} \gamma^k R_{t+k+1} \nonumber \\
+  &= R_{t+1} + \sum_{k=1}^{T-t-1} \gamma^k R_{t+k+1} \nonumber \\
+  &= R_{t+1} + \sum_{m=0}^{T-(t+1)-1} \gamma^{m+1} R_{t+(m+1)+1} \nonumber \\
+  &= R_{t+1} + \gamma \sum_{m=0}^{T-(t+1)-1} \gamma^m R_{(t+1)+m+1} \nonumber \\
+  &= R_{t+1} + \gamma \Ret[t+1]. \label{eq:return-recursion}
+\end{align}
+Taking expectations of \cref{eq:return-recursion} converts a sum over exponentially many trajectories into a local one-step consistency condition relating the value of a state to the values of its immediate successors. Temporal-difference learning and generalized advantage estimation both build directly on this recursion.
+
+\section{Bellman Expectation Equations}
+
+\begin{theorem}{Bellman Expectation Equations}{bellman-expectation}
+  For any policy $\pi$, the value functions $\Vpi$ and $\Qpi$ satisfy the coupled recursive identities
+  \begin{align}
+    \Vpi(s) &= \sum_{a \in \ActionSpace} \pi(a \mid s) \left[ r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vpi(s') \right], \label{eq:bellman-v} \\
+    \Qpi(s, a) &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a) \sum_{a' \in \ActionSpace} \pi(a' \mid s')\, \Qpi(s', a'). \label{eq:bellman-q}
+  \end{align}
+  \textbf{Proof:} First, substitute \cref{eq:return-recursion} into $\Qpi(s, a) = \Expect[\pi]{\Ret[t] \given S_t = s, A_t = a}$, apply linearity of conditional expectation, and apply the law of iterated expectations to the second term by conditioning on $S_{t+1}$:
+  \begin{align*}
+    \Qpi(s, a)
+    &= \Expect[\pi]{\Ret[t] \given S_t = s, A_t = a} \\
+    &= \Expect[\pi]{R_{t+1} + \gamma \Ret[t+1] \given S_t = s, A_t = a} \\
+    &= \Expect[\pi]{R_{t+1} \given S_t = s, A_t = a} + \gamma\,\Expect[\pi]{\Ret[t+1] \given S_t = s, A_t = a} \\
+    &= r(s, a) + \gamma\,\Expect[S_{t+1} \sim P(\cdot \mid s, a)]{\Expect[\pi]{\Ret[t+1] \given S_t = s, A_t = a, S_{t+1}} \given S_t = s, A_t = a} \\
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Expect[\pi]{\Ret[t+1] \given S_t = s, A_t = a, S_{t+1} = s'} \\
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Expect[\pi]{\Ret[t+1] \given S_{t+1} = s'} \\
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vpi(s'),
+  \end{align*}
+  where the penultimate equality invokes the Markov property: conditional on $S_{t+1} = s'$, the future return $\Ret[t+1]$ is independent of $(S_t, A_t)$. Substituting $\Vpi(s') = \sum_{a' \in \ActionSpace} \pi(a' \mid s')\,\Qpi(s', a')$ from \cref{eq:v-from-q} yields \cref{eq:bellman-q}:
+  \begin{align*}
+    \Qpi(s, a)
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vpi(s') \\
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a) \sum_{a' \in \ActionSpace} \pi(a' \mid s')\, \Qpi(s', a').
+  \end{align*}
+  Conversely, substituting the one-step expansion of $\Qpi(s, a)$ into \cref{eq:v-from-q} yields \cref{eq:bellman-v}:
+  \begin{align*}
+    \Vpi(s)
+    &= \sum_{a \in \ActionSpace} \pi(a \mid s)\, \Qpi(s, a) \\
+    &= \sum_{a \in \ActionSpace} \pi(a \mid s) \left[ r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vpi(s') \right].
+  \end{align*}
+\end{theorem}
+
+\begin{intuition}[Bellman Expectation Under Deterministic LLM Transitions]
+  In an autoregressive LLM, the transition $s' = (x, y_{\le t})$ is a deterministic function of $(s, a) = ((x, y_{<t}), y_t)$, so the inner sum over $s'$ collapses to a single term:
+  \begin{equation}
+    \Vpi(x, y_{<t}) = \Expect[y_t \sim \pi(\cdot \mid x, y_{<t})]{r_t + \gamma \Vpi(x, y_{\le t})}.
+  \end{equation}
+  When intermediate rewards vanish ($r_t = 0$ for $t < T$) and $\gamma = 1$, this reduces to $\Vpi(x, y_{<t}) = \Expect[y_t \sim \pi]{\Vpi(x, y_{\le t})}$, meaning that the sequence of prefix values $\{\Vpi(x, y_{<t})\}_{t=1}^{T}$ forms a \textbf{martingale} under $\pi$.
+\end{intuition}
+
+\subsection{Matrix Formulation and Exact Solution}
+
+For a finite MDP with $n = \abs{\StateSpace}$ states, \cref{eq:bellman-v} is a linear system in $\Vpi \in \R^n$. Define the policy-averaged reward vector $r^\pi \in \R^n$ and the policy-induced state transition matrix $P^\pi \in \R^{n \times n}$ by
+\begin{equation}
+  r^\pi(s) = \sum_{a \in \ActionSpace} \pi(a \mid s)\, r(s, a), \qquad
+  P^\pi(s, s') = \sum_{a \in \ActionSpace} \pi(a \mid s)\, P(s' \mid s, a).
+\end{equation}
+In vector--matrix notation, \cref{eq:bellman-v} becomes
+\begin{equation}
+  \Vpi = r^\pi + \gamma P^\pi \Vpi \iff (I - \gamma P^\pi)\Vpi = r^\pi. \label{eq:bellman-matrix}
+\end{equation}
+Because $\pi(a \mid s) \ge 0$ and $P(s' \mid s, a) \ge 0$, every entry of $P^\pi$ is non-negative, and each row sums to unity:
+\begin{align*}
+  \sum_{s' \in \StateSpace} P^\pi(s, s')
+  &= \sum_{s' \in \StateSpace} \sum_{a \in \ActionSpace} \pi(a \mid s)\, P(s' \mid s, a) \\
+  &= \sum_{a \in \ActionSpace} \pi(a \mid s) \sum_{s' \in \StateSpace} P(s' \mid s, a) \\
+  &= \sum_{a \in \ActionSpace} \pi(a \mid s) \cdot 1 \\
+  &= 1.
+\end{align*}
+Thus $P^\pi$ is row-stochastic, and its induced $\ell_\infty$ operator norm satisfies
+\begin{equation*}
+  \norm{P^\pi}_\infty = \max_{s \in \StateSpace} \sum_{s' \in \StateSpace} \abs{P^\pi(s, s')} = \max_{s \in \StateSpace} 1 = 1.
+\end{equation*}
+By submultiplicativity of the induced matrix norm, $\norm{(\gamma P^\pi)^k}_\infty = \gamma^k \norm{(P^\pi)^k}_\infty \le \gamma^k \norm{P^\pi}_\infty^k = \gamma^k$ for every integer $k \ge 0$. For any partial sum of length $N \ge 1$, expanding the product, shifting the second sum via $m = k + 1$, and canceling all interior terms $k = m \in \{1, \dots, N-1\}$ gives
+\begin{align*}
+  (I - \gamma P^\pi) \sum_{k=0}^{N-1} (\gamma P^\pi)^k
+  &= \sum_{k=0}^{N-1} (\gamma P^\pi)^k - \gamma P^\pi \sum_{k=0}^{N-1} (\gamma P^\pi)^k \\
+  &= \sum_{k=0}^{N-1} (\gamma P^\pi)^k - \sum_{k=0}^{N-1} (\gamma P^\pi)^{k+1} \\
+  &= \sum_{k=0}^{N-1} (\gamma P^\pi)^k - \sum_{m=1}^{N} (\gamma P^\pi)^{m} \\
+  &= (\gamma P^\pi)^0 - (\gamma P^\pi)^N \\
+  &= I - (\gamma P^\pi)^N.
+\end{align*}
+Whenever $\gamma \in [0, 1)$, we have $\norm{(\gamma P^\pi)^N}_\infty \le \gamma^N \to 0$ as $N \to \infty$, so $I - (\gamma P^\pi)^N \to I$. Moreover, the Neumann series $\sum_{k=0}^{\infty} (\gamma P^\pi)^k$ converges absolutely in $\norm{\cdot}_\infty$ because $\sum_{k=0}^{\infty} \norm{(\gamma P^\pi)^k}_\infty \le \sum_{k=0}^{\infty} \gamma^k = \frac{1}{1 - \gamma} < \infty$. Passing to the limit $N \to \infty$ gives $(I - \gamma P^\pi)\sum_{k=0}^{\infty} (\gamma P^\pi)^k = I$ (and symmetrically $\left(\sum_{k=0}^{\infty} (\gamma P^\pi)^k\right)(I - \gamma P^\pi) = I$). Hence $I - \gamma P^\pi$ is nonsingular with inverse $(I - \gamma P^\pi)^{-1} = \sum_{k=0}^{\infty} (\gamma P^\pi)^k$, and multiplying \cref{eq:bellman-matrix} on the left by $(I - \gamma P^\pi)^{-1}$ yields
+\begin{equation}
+  \Vpi = (I - \gamma P^\pi)^{-1} r^\pi = \sum_{k=0}^{\infty} (\gamma P^\pi)^k r^\pi. \label{eq:neumann-series}
+\end{equation}
+
+\section{Bellman Optimality Equations}
+
+An \textbf{optimal policy} $\piopt$ attains the supremum value simultaneously at every state: $\Vopt(s) = \max_{\pi} \Vpi(s)$ and $\Qopt(s, a) = \max_{\pi} \Qpi(s, a)$.
+
+\begin{theorem}{Bellman Optimality Equations}{bellman-optimality}
+  The optimal value functions $\Vopt$ and $\Qopt$ satisfy the nonlinear fixed-point equations
+  \begin{align}
+    \Vopt(s) &= \max_{a \in \ActionSpace} \left[ r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vopt(s') \right], \label{eq:bellman-opt-v} \\
+    \Qopt(s, a) &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a) \max_{a' \in \ActionSpace} \Qopt(s', a'). \label{eq:bellman-opt-q}
+  \end{align}
+  \textbf{Proof:} We first prove that $\Vopt(s) = \max_{a \in \ActionSpace} \Qopt(s, a)$ by establishing both inequalities. For any policy $\pi$ and any state $s$, \cref{eq:v-from-q} and $\sum_{a \in \ActionSpace} \pi(a \mid s) = 1$ give
+  \begin{align*}
+    \Vpi(s)
+    &= \sum_{a \in \ActionSpace} \pi(a \mid s)\, \Qpi(s, a) \\
+    &\le \sum_{a \in \ActionSpace} \pi(a \mid s) \max_{a' \in \ActionSpace} \Qpi(s, a') \\
+    &= \max_{a' \in \ActionSpace} \Qpi(s, a') \sum_{a \in \ActionSpace} \pi(a \mid s) \\
+    &= \max_{a \in \ActionSpace} \Qpi(s, a) \\
+    &\le \max_{a \in \ActionSpace} \Qopt(s, a),
+  \end{align*}
+  where the final inequality uses $\Qpi(s, a) \le \max_{\pi'} Q^{\pi'}(s, a) = \Qopt(s, a)$ for every $a \in \ActionSpace$. Taking $\max_{\pi}$ on the left yields $\Vopt(s) \le \max_{a \in \ActionSpace} \Qopt(s, a)$. Conversely, let $a^* \in \argmax_{a \in \ActionSpace} \Qopt(s, a)$ and consider the policy $\tilde{\pi}$ that selects $a^*$ at state $s$ and follows $\piopt$ from the next step onward. By definition of $\Qopt$,
+  \begin{equation*}
+    \Vopt(s) = \max_{\pi} \Vpi(s) \ge V^{\tilde{\pi}}(s) = \Qopt(s, a^*) = \max_{a \in \ActionSpace} \Qopt(s, a).
+  \end{equation*}
+  Combining the two inequalities establishes
+  \begin{equation}
+    \Vopt(s) = \max_{a \in \ActionSpace} \Qopt(s, a). \label{eq:vopt-qopt}
+  \end{equation}
+  Next, applying the one-step expansion from the proof of \cref{thm:bellman-expectation} to $\piopt$ (for which $Q^{\piopt} = \Qopt$ and $V^{\piopt} = \Vopt$) gives
+  \begin{equation*}
+    \Qopt(s, a) = r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vopt(s').
+  \end{equation*}
+  Substituting this expression into \cref{eq:vopt-qopt} yields \cref{eq:bellman-opt-v}:
+  \begin{align*}
+    \Vopt(s)
+    &= \max_{a \in \ActionSpace} \Qopt(s, a) \\
+    &= \max_{a \in \ActionSpace} \left[ r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vopt(s') \right].
+  \end{align*}
+  Conversely, substituting \cref{eq:vopt-qopt} evaluated at $s'$ into the one-step expansion of $\Qopt(s, a)$ yields \cref{eq:bellman-opt-q}:
+  \begin{align*}
+    \Qopt(s, a)
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vopt(s') \\
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a) \max_{a' \in \ActionSpace} \Qopt(s', a').
+  \end{align*}
+\end{theorem}
+
+\begin{takeaway}[Why Tabular Inversion and Value Iteration Fail for LLMs]
+  Solving $(I - \gamma P^\pi)\Vpi = r^\pi$ directly costs $O(\abs{\StateSpace}^3)$, and each sweep of dynamic programming costs $O(\abs{\StateSpace}^2 \abs{\ActionSpace})$. For an LLM with vocabulary $\mathcal{V}$ and horizon $T$, even a single prompt induces $\abs{\mathcal{V}}^T$ distinct prefixes, rendering tabular storage and full-state sweeps intractable. Scalable LLM RL therefore replaces tabular backups with function approximation and sample-based policy-gradient updates.
+\end{takeaway}
+
+\section{Bellman Operators and Contraction Mapping}
+
+Viewing the right-hand sides of \cref{eq:bellman-v,eq:bellman-opt-v} as operators on $\R^{\abs{\StateSpace}}$ yields the \textbf{Bellman expectation operator} $\BellmanPi$ and the \textbf{Bellman optimality operator} $\BellmanOpt$:
+\begin{align}
+  (\BellmanPi V)(s) &= \sum_{a \in \ActionSpace} \pi(a \mid s) \left[ r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, V(s') \right], \\
+  (\BellmanOpt V)(s) &= \max_{a \in \ActionSpace} \left[ r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, V(s') \right].
+\end{align}
+In this language, $\Vpi$ is a fixed point of $\BellmanPi$ ($\BellmanPi \Vpi = \Vpi$) and $\Vopt$ is a fixed point of $\BellmanOpt$ ($\BellmanOpt \Vopt = \Vopt$). Existence, uniqueness, and iterative convergence follow from the contraction property in the $\ell_\infty$ norm $\norm{V}_\infty = \max_{s \in \StateSpace} \abs{V(s)}$.
+
+\begin{lemma}{Supremum Non-Expansiveness}{max-ineq}
+  For any real-valued functions $f, g : \ActionSpace \to \R$ on a finite set $\ActionSpace$,
+  \begin{equation}
+    \abs{\max_{a \in \ActionSpace} f(a) - \max_{a \in \ActionSpace} g(a)} \le \max_{a \in \ActionSpace} \abs{f(a) - g(a)}.
+  \end{equation}
+  \textbf{Proof:} For any $a \in \ActionSpace$, adding and subtracting $g(a)$ and bounding each term by its maximum over $\ActionSpace$ gives
+  \begin{align*}
+    f(a)
+    &= g(a) + \bigl(f(a) - g(a)\bigr) \\
+    &\le g(a) + \abs{f(a) - g(a)} \\
+    &\le g(a) + \max_{a' \in \ActionSpace} \abs{f(a') - g(a')} \\
+    &\le \max_{a' \in \ActionSpace} g(a') + \max_{a' \in \ActionSpace} \abs{f(a') - g(a')}.
+  \end{align*}
+  Since the right-hand side does not depend on $a$, taking $\max_{a \in \ActionSpace}$ on the left and subtracting $\max_{a' \in \ActionSpace} g(a')$ yields
+  \begin{equation*}
+    \max_{a \in \ActionSpace} f(a) - \max_{a \in \ActionSpace} g(a) \le \max_{a \in \ActionSpace} \abs{f(a) - g(a)}.
+  \end{equation*}
+  Swapping the roles of $f$ and $g$ and using $\abs{g(a) - f(a)} = \abs{f(a) - g(a)}$ yields the symmetric inequality
+  \begin{equation*}
+    \max_{a \in \ActionSpace} g(a) - \max_{a \in \ActionSpace} f(a) \le \max_{a \in \ActionSpace} \abs{f(a) - g(a)},
+  \end{equation*}
+  which is equivalent to $-\bigl(\max_{a \in \ActionSpace} f(a) - \max_{a \in \ActionSpace} g(a)\bigr) \le \max_{a \in \ActionSpace} \abs{f(a) - g(a)}$. Combining both inequalities gives $\abs{\max_{a \in \ActionSpace} f(a) - \max_{a \in \ActionSpace} g(a)} \le \max_{a \in \ActionSpace} \abs{f(a) - g(a)}$.
+\end{lemma}
+
+\begin{proposition}{$\gamma$-Contraction Property}{contraction}
+  For any $V_1, V_2 \in \R^{\abs{\StateSpace}}$ and $\gamma \in [0, 1)$, both $\BellmanPi$ and $\BellmanOpt$ are $\gamma$-contractions in $\norm{\cdot}_\infty$:
+  \begin{equation}
+    \norm{\BellmanPi V_1 - \BellmanPi V_2}_{\infty} \le \gamma \norm{V_1 - V_2}_{\infty}, \qquad
+    \norm{\BellmanOpt V_1 - \BellmanOpt V_2}_{\infty} \le \gamma \norm{V_1 - V_2}_{\infty}.
+  \end{equation}
+  \textbf{Proof for $\BellmanPi$:} Fix $s \in \StateSpace$. Expanding $(\BellmanPi V_1)(s) - (\BellmanPi V_2)(s)$ cancels the immediate reward $r(s, a)$:
+  \begin{align*}
+    \abs{(\BellmanPi V_1)(s) - (\BellmanPi V_2)(s)}
+    &= \abs{\sum_{a \in \ActionSpace} \pi(a \mid s)\left[r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, V_1(s')\right]
+       - \sum_{a \in \ActionSpace} \pi(a \mid s)\left[r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, V_2(s')\right]} \\
+    &= \abs{\sum_{a \in \ActionSpace} \pi(a \mid s)\left[\bigl(r(s, a) - r(s, a)\bigr) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\bigl(V_1(s') - V_2(s')\bigr)\right]} \\
+    &= \abs{\gamma \sum_{a \in \ActionSpace} \pi(a \mid s) \sum_{s' \in \StateSpace} P(s' \mid s, a)\bigl(V_1(s') - V_2(s')\bigr)} \\
+    &\le \gamma \sum_{a \in \ActionSpace} \pi(a \mid s) \sum_{s' \in \StateSpace} P(s' \mid s, a) \abs{V_1(s') - V_2(s')} \\
+    &\le \gamma \sum_{a \in \ActionSpace} \pi(a \mid s) \sum_{s' \in \StateSpace} P(s' \mid s, a) \norm{V_1 - V_2}_\infty \\
+    &= \gamma \norm{V_1 - V_2}_\infty \sum_{a \in \ActionSpace} \pi(a \mid s) \sum_{s' \in \StateSpace} P(s' \mid s, a) \\
+    &= \gamma \norm{V_1 - V_2}_\infty \sum_{a \in \ActionSpace} \pi(a \mid s) \cdot 1 \\
+    &= \gamma \norm{V_1 - V_2}_\infty.
+  \end{align*}
+  Since the bound holds for every $s \in \StateSpace$, taking $\max_{s \in \StateSpace}$ on the left gives $\norm{\BellmanPi V_1 - \BellmanPi V_2}_\infty \le \gamma \norm{V_1 - V_2}_\infty$.
+
+  \textbf{Proof for $\BellmanOpt$:} Fix $s \in \StateSpace$ and define $f_i(a) \triangleq r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, V_i(s')$ for $i \in \{1, 2\}$. Applying \cref{lem:max-ineq} yields
+  \begin{align*}
+    \abs{(\BellmanOpt V_1)(s) - (\BellmanOpt V_2)(s)}
+    &= \abs{\max_{a \in \ActionSpace} f_1(a) - \max_{a \in \ActionSpace} f_2(a)} \\
+    &\le \max_{a \in \ActionSpace} \abs{f_1(a) - f_2(a)} \\
+    &= \max_{a \in \ActionSpace} \abs{\left(r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, V_1(s')\right)
+       - \left(r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, V_2(s')\right)} \\
+    &= \max_{a \in \ActionSpace} \abs{\gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\bigl(V_1(s') - V_2(s')\bigr)} \\
+    &\le \gamma \max_{a \in \ActionSpace} \sum_{s' \in \StateSpace} P(s' \mid s, a) \abs{V_1(s') - V_2(s')} \\
+    &\le \gamma \max_{a \in \ActionSpace} \sum_{s' \in \StateSpace} P(s' \mid s, a) \norm{V_1 - V_2}_\infty \\
+    &= \gamma \norm{V_1 - V_2}_\infty \max_{a \in \ActionSpace} \sum_{s' \in \StateSpace} P(s' \mid s, a) \\
+    &= \gamma \norm{V_1 - V_2}_\infty \max_{a \in \ActionSpace} 1 \\
+    &= \gamma \norm{V_1 - V_2}_\infty.
+  \end{align*}
+  Taking $\max_{s \in \StateSpace}$ on the left yields $\norm{\BellmanOpt V_1 - \BellmanOpt V_2}_\infty \le \gamma \norm{V_1 - V_2}_\infty$.
+\end{proposition}
+
+Because $(\R^{\abs{\StateSpace}}, \norm{\cdot}_\infty)$ is a complete metric space, the \textbf{Banach fixed-point theorem} guarantees that for $\gamma \in [0, 1)$, $\BellmanPi$ and $\BellmanOpt$ each admit a unique fixed point ($\Vpi$ and $\Vopt$, respectively), and repeated iteration $V_{k+1} = \BellmanOpt V_k$ from any initialization $V_0 \in \R^{\abs{\StateSpace}}$ converges geometrically at rate $\gamma^k$. We verify the error bound
+\begin{equation}
+  \norm{V_k - \Vopt}_\infty \le \gamma^k \norm{V_0 - \Vopt}_\infty \qquad \forall k \ge 0
+\end{equation}
+by induction on $k$. For the base case $k = 0$, $\norm{V_0 - \Vopt}_\infty = \gamma^0 \norm{V_0 - \Vopt}_\infty$ holds with equality. For the inductive step, assume $\norm{V_{k-1} - \Vopt}_\infty \le \gamma^{k-1}\norm{V_0 - \Vopt}_\infty$ for some $k \ge 1$. Using $V_k = \BellmanOpt V_{k-1}$, the fixed-point identity $\Vopt = \BellmanOpt \Vopt$, \cref{prop:contraction}, and the inductive hypothesis gives
+\begin{align*}
+  \norm{V_k - \Vopt}_\infty
+  &= \norm{\BellmanOpt V_{k-1} - \BellmanOpt \Vopt}_\infty \\
+  &\le \gamma \norm{V_{k-1} - \Vopt}_\infty \\
+  &\le \gamma \cdot \gamma^{k-1} \norm{V_0 - \Vopt}_\infty \\
+  &= \gamma^k \norm{V_0 - \Vopt}_\infty.
+\end{align*}
+Since $\gamma \in [0, 1)$, $\gamma^k \to 0$ as $k \to \infty$, so $\norm{V_k - \Vopt}_\infty \to 0$. In acyclic finite-horizon MDPs with $\gamma = 1$ (such as bounded-length LLM prefix trees), uniqueness and exact recovery instead follow directly by backward induction from the terminal states.
+
+\Needspace{16\baselineskip}
+\begin{algorithm}[H]
+  \caption{Value Iteration}
+  \label{alg:value-iteration}
+  \begin{algorithmic}[1]
+    \Require MDP $(\StateSpace, \ActionSpace, P, r, \gamma)$, tolerance $\varepsilon > 0$
+    \Ensure Approximate $\Vopt$ and greedy policy $\pi$
+    \State Initialize $V(s) \gets 0$ for all $s \in \StateSpace$
+    \Repeat
+      \State $\Delta \gets 0$
+      \ForAll{$s \in \StateSpace$}
+        \State $v \gets V(s)$
+        \State $V(s) \gets (\BellmanOpt V)(s)$
+        \State $\Delta \gets \max(\Delta, \abs{v - V(s)})$
+      \EndFor
+    \Until{$\Delta < \varepsilon$}
+    \State Set $\pi(s) \gets \argmax_{a \in \ActionSpace} \left[ r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a) V(s') \right]$ for all $s \in \StateSpace$
+  \end{algorithmic}
+\end{algorithm}

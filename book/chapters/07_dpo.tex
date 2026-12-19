@@ -1,0 +1,153 @@
+\chapter{Direct Preference Optimization (DPO)}
+
+\textbf{Direct Preference Optimization (DPO)} reparameterizes KL-regularized reinforcement learning from human feedback (RLHF) so that a policy can be trained directly on pairwise preference data without fitting an explicit reward model or sampling online rollouts during updates.
+
+\section{From KL-Regularized RLHF to a Closed-Form Objective}
+
+Given a prompt distribution $\Buffer$, a reward function $r(x, y)$, a frozen reference policy $\piref$, and a regularization coefficient $\beta > 0$, KL-regularized RLHF solves:
+\begin{equation}
+  \max_{\pi} \; \Expect[x \sim \Buffer]{\Expect[y \sim \pi(\cdot \mid x)]{r(x, y)}
+    - \beta\,\KL{\pi(\cdot \mid x)}{\piref(\cdot \mid x)}}.
+\end{equation}
+Rather than first estimating $r(x, y)$ from preferences and subsequently optimizing $\pi$ with policy gradients, DPO exploits the closed-form bijection between a reward function and its KL-regularized optimal policy. Expressing the reward in terms of the optimal policy and substituting that representation into the Bradley--Terry preference model eliminates the intractable partition function and yields a pure classification loss over $\pitheta$.
+
+\begin{theorem}{Closed-Form Optimal Policy and Implicit Reward}{dpo-opt}
+  For any fixed prompt $x$ with finite partition function $Z(x) = \sum_{y} \piref(y \mid x)\exp\!\bigl(\frac{1}{\beta}r(x, y)\bigr) < \infty$, the unique maximizer of the KL-regularized objective over policies with $\supp(\pi(\cdot \mid x)) \subseteq \supp(\piref(\cdot \mid x))$ is the Gibbs policy
+  \begin{equation}
+    \piopt(y \mid x) = \frac{1}{Z(x)} \piref(y \mid x) \exp\!\left(\frac{1}{\beta} r(x, y)\right).
+  \end{equation}
+  Inverting this identity expresses the reward in terms of $\piopt$, $\piref$, and $Z(x)$:
+  \begin{equation}
+    r(x, y) = \beta \log \frac{\piopt(y \mid x)}{\piref(y \mid x)} + \beta \log Z(x).
+    \label{eq:dpo-reward}
+  \end{equation}
+  \textbf{Proof.} Fix $x$. First observe that $\piopt(y \mid x) \ge 0$ for all $y$ and $\sum_{y} \piopt(y \mid x) = \frac{1}{Z(x)}\sum_{y} \piref(y \mid x)\exp\!\bigl(\frac{1}{\beta}r(x, y)\bigr) = \frac{Z(x)}{Z(x)} = 1$, so $\piopt(\cdot \mid x)$ is a valid probability distribution. Expanding the KL divergence in the inner objective, factoring out $-\beta$, absorbing $\frac{1}{\beta}r(x, y) = \log\exp\!\bigl(\frac{1}{\beta}r(x, y)\bigr)$ into the logarithm, and multiplying and dividing inside the logarithm by $Z(x)$ gives:
+  \begin{align*}
+    \Expect[y \sim \pi]{r(x, y)} - \beta\,\KL{\pi(\cdot \mid x)}{\piref(\cdot \mid x)}
+    &= \Expect[y \sim \pi]{r(x, y)} - \beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{\piref(y \mid x)}} \\
+    &= -\beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{\piref(y \mid x)} - \frac{1}{\beta} r(x, y)} \\
+    &= -\beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{\piref(y \mid x)} - \log\exp\!\left(\frac{1}{\beta} r(x, y)\right)} \\
+    &= -\beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{\piref(y \mid x)\exp\!\bigl(\frac{1}{\beta} r(x, y)\bigr)}} \\
+    &= -\beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{Z(x)\cdot\frac{1}{Z(x)}\piref(y \mid x)\exp\!\bigl(\frac{1}{\beta} r(x, y)\bigr)}} \\
+    &= -\beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{Z(x)\,\piopt(y \mid x)}} \\
+    &= -\beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{\piopt(y \mid x)} - \log Z(x)} \\
+    &= -\beta\,\Expect[y \sim \pi]{\log \frac{\pi(y \mid x)}{\piopt(y \mid x)}} + \beta \log Z(x) \\
+    &= -\beta\,\KL{\pi(\cdot \mid x)}{\piopt(\cdot \mid x)} + \beta \log Z(x).
+  \end{align*}
+  Because $\log u \le u - 1$ for all $u > 0$ (with equality if and only if $u = 1$), applying this inequality to $u = \frac{\piopt(y \mid x)}{\pi(y \mid x)}$ over the support of $\pi(\cdot \mid x)$ proves Gibbs' inequality:
+  \begin{align*}
+    \KL{\pi(\cdot \mid x)}{\piopt(\cdot \mid x)}
+    &= \sum_{y : \pi(y \mid x) > 0} \pi(y \mid x)\left(-\log \frac{\piopt(y \mid x)}{\pi(y \mid x)}\right) \\
+    &\ge \sum_{y : \pi(y \mid x) > 0} \pi(y \mid x)\left(1 - \frac{\piopt(y \mid x)}{\pi(y \mid x)}\right) \\
+    &= \sum_{y : \pi(y \mid x) > 0} \pi(y \mid x) - \sum_{y : \pi(y \mid x) > 0} \piopt(y \mid x) \\
+    &\ge 1 - \sum_{y} \piopt(y \mid x) = 1 - 1 = 0,
+  \end{align*}
+  with equality if and only if $\frac{\piopt(y \mid x)}{\pi(y \mid x)} = 1$ for every $y$ with $\pi(y \mid x) > 0$ and $\sum_{y : \pi(y \mid x) > 0} \piopt(y \mid x) = 1$, i.e., $\pi(\cdot \mid x) = \piopt(\cdot \mid x)$. Since $\beta > 0$ and $\beta \log Z(x)$ is independent of $\pi$, $\piopt$ is the unique maximizer.
+
+  To obtain \cref{eq:dpo-reward}, divide the definition of $\piopt(y \mid x)$ by $\piref(y \mid x)$, take natural logarithms, and solve for $r(x, y)$:
+  \begin{align*}
+    \frac{\piopt(y \mid x)}{\piref(y \mid x)}
+    &= \frac{1}{Z(x)} \exp\!\left(\frac{1}{\beta} r(x, y)\right) \\
+    \log \frac{\piopt(y \mid x)}{\piref(y \mid x)}
+    &= \log\!\left(\frac{1}{Z(x)}\right) + \log\exp\!\left(\frac{1}{\beta} r(x, y)\right) \\
+    &= -\log Z(x) + \frac{1}{\beta} r(x, y) \\
+    \frac{1}{\beta} r(x, y)
+    &= \log \frac{\piopt(y \mid x)}{\piref(y \mid x)} + \log Z(x) \\
+    r(x, y)
+    &= \beta \log \frac{\piopt(y \mid x)}{\piref(y \mid x)} + \beta \log Z(x). \tag*{$\square$}
+  \end{align*}
+\end{theorem}
+
+Under the \textbf{Bradley--Terry} preference model, the probability that completion $y_w$ is preferred over $y_l$ for the same prompt $x$ is $P(y_w \succ y_l \mid x) = \sigma\!\bigl(r(x, y_w) - r(x, y_l)\bigr)$, where $\sigma(z) = (1 + e^{-z})^{-1}$. Substituting \cref{eq:dpo-reward} for both $r(x, y_w)$ and $r(x, y_l)$ cancels the prompt-dependent partition term $\beta \log Z(x)$ identically:
+\begin{align}
+  r(x, y_w) - r(x, y_l)
+  &= \left(\beta \log \frac{\piopt(y_w \mid x)}{\piref(y_w \mid x)} + \beta \log Z(x)\right)
+   - \left(\beta \log \frac{\piopt(y_l \mid x)}{\piref(y_l \mid x)} + \beta \log Z(x)\right) \nonumber \\
+  &= \beta \log \frac{\piopt(y_w \mid x)}{\piref(y_w \mid x)}
+   + \beta \log Z(x)
+   - \beta \log \frac{\piopt(y_l \mid x)}{\piref(y_l \mid x)}
+   - \beta \log Z(x) \nonumber \\
+  &= \beta \log \frac{\piopt(y_w \mid x)}{\piref(y_w \mid x)} - \beta \log \frac{\piopt(y_l \mid x)}{\piref(y_l \mid x)}.
+\end{align}
+Substituting this difference back into the Bradley--Terry model yields
+\begin{equation}
+  P(y_w \succ y_l \mid x)
+  = \sigma\!\left(\beta \log \frac{\piopt(y_w \mid x)}{\piref(y_w \mid x)} - \beta \log \frac{\piopt(y_l \mid x)}{\piref(y_l \mid x)}\right),
+\end{equation}
+which depends on $\piopt$ and $\piref$ solely through their log-probability ratios on $(y_w, y_l)$, without requiring evaluation of $Z(x)$. Replacing $\piopt$ with a parametric policy $\pitheta$ yields the DPO objective.
+
+\Needspace{15\baselineskip}
+\begin{definition}{The DPO Loss and Its Gradient}{dpo-loss}
+  Given a preference dataset $\Buffer_{\mathrm{pref}}$ of triplets $(x, y_w, y_l)$, define the implicit reward margin
+  \begin{equation}
+    \Delta_\theta(x, y_w, y_l)
+    = \beta \log \frac{\pitheta(y_w \mid x)}{\piref(y_w \mid x)}
+    - \beta \log \frac{\pitheta(y_l \mid x)}{\piref(y_l \mid x)},
+  \end{equation}
+  where each sequence log-probability is the sum of its response-token log-probabilities, $\log \pitheta(y \mid x) = \sum_{t=1}^{|y|} \log \pitheta(y_t \mid x, y_{<t})$. DPO minimizes the negative log-likelihood of the observed preferences:
+  \begin{equation}
+    \mathcal{L}_{\mathrm{DPO}}(\theta)
+    = -\Expect[(x, y_w, y_l) \sim \Buffer_{\mathrm{pref}}]{\log \sigma\!\bigl(\Delta_\theta(x, y_w, y_l)\bigr)}.
+  \end{equation}
+  Its gradient with respect to $\theta$ is
+  \begin{equation}
+    \gradtheta \mathcal{L}_{\mathrm{DPO}}(\theta)
+    = -\beta\,\Expect[(x, y_w, y_l) \sim \Buffer_{\mathrm{pref}}]{\sigma\!\bigl(-\Delta_\theta(x, y_w, y_l)\bigr)\Bigl(\gradtheta \log \pitheta(y_w \mid x) - \gradtheta \log \pitheta(y_l \mid x)\Bigr)}.
+  \end{equation}
+\end{definition}
+
+\noindent\textbf{Derivation of the gradient.} First establish the two logistic sigmoid identities directly from $\sigma(z) = (1 + e^{-z})^{-1}$:
+\begin{align}
+  1 - \sigma(z)
+  &= 1 - \frac{1}{1 + e^{-z}}
+   = \frac{(1 + e^{-z}) - 1}{1 + e^{-z}}
+   = \frac{e^{-z}}{1 + e^{-z}}
+   = \frac{1}{e^{z} + 1}
+   = \frac{1}{1 + e^{-(-z)}}
+   = \sigma(-z), \\
+  \sigma'(z)
+  &= \frac{d}{dz}\bigl(1 + e^{-z}\bigr)^{-1}
+   = -\bigl(1 + e^{-z}\bigr)^{-2}\cdot\bigl(-e^{-z}\bigr)
+   = \frac{e^{-z}}{(1 + e^{-z})^2}
+   = \frac{1}{1 + e^{-z}}\cdot\frac{e^{-z}}{1 + e^{-z}}
+   = \sigma(z)\bigl(1 - \sigma(z)\bigr).
+\end{align}
+Using both identities, differentiate $-\log \sigma(z)$ with respect to $z$:
+\begin{align}
+  \frac{d}{dz}\bigl(-\log \sigma(z)\bigr)
+  &= -\frac{\sigma'(z)}{\sigma(z)} \nonumber \\
+  &= -\frac{\sigma(z)\bigl(1 - \sigma(z)\bigr)}{\sigma(z)} \nonumber \\
+  &= -\bigl(1 - \sigma(z)\bigr) \nonumber \\
+  &= -\sigma(-z).
+\end{align}
+Next, expand the logarithms in $\Delta_\theta(x, y_w, y_l)$ and differentiate with respect to $\theta$ (noting that $\piref$ is frozen, so $\gradtheta \log \piref = 0$):
+\begin{align}
+  \gradtheta \Delta_\theta(x, y_w, y_l)
+  &= \beta\,\gradtheta\Bigl(\log \pitheta(y_w \mid x) - \log \piref(y_w \mid x) - \log \pitheta(y_l \mid x) + \log \piref(y_l \mid x)\Bigr) \nonumber \\
+  &= \beta\Bigl(\gradtheta \log \pitheta(y_w \mid x) - \underbrace{\gradtheta \log \piref(y_w \mid x)}_{= 0} - \gradtheta \log \pitheta(y_l \mid x) + \underbrace{\gradtheta \log \piref(y_l \mid x)}_{= 0}\Bigr) \nonumber \\
+  &= \beta\Bigl(\gradtheta \log \pitheta(y_w \mid x) - \gradtheta \log \pitheta(y_l \mid x)\Bigr).
+\end{align}
+Finally, because the dataset distribution $\Buffer_{\mathrm{pref}}$ does not depend on $\theta$, $\gradtheta$ passes inside the expectation; applying the chain rule to $-\log \sigma\bigl(\Delta_\theta(x, y_w, y_l)\bigr)$ yields
+\begin{align}
+  \gradtheta \mathcal{L}_{\mathrm{DPO}}(\theta)
+  &= \Expect[(x, y_w, y_l) \sim \Buffer_{\mathrm{pref}}]{\gradtheta\Bigl(-\log \sigma\!\bigl(\Delta_\theta(x, y_w, y_l)\bigr)\Bigr)} \nonumber \\
+  &= \Expect[(x, y_w, y_l) \sim \Buffer_{\mathrm{pref}}]{-\sigma\!\bigl(-\Delta_\theta(x, y_w, y_l)\bigr)\,\gradtheta \Delta_\theta(x, y_w, y_l)} \nonumber \\
+  &= -\beta\,\Expect[(x, y_w, y_l) \sim \Buffer_{\mathrm{pref}}]{\sigma\!\bigl(-\Delta_\theta(x, y_w, y_l)\bigr)\Bigl(\gradtheta \log \pitheta(y_w \mid x) - \gradtheta \log \pitheta(y_l \mid x)\Bigr)}.
+\end{align}
+
+\begin{intuition}[Dynamic Weighting of Preference Pairs]
+  The DPO gradient ascends $\log \pitheta(y_w \mid x)$ and descends $\log \pitheta(y_l \mid x)$, scaled by the scalar weight $\sigma(-\Delta_\theta) \in (0, 1)$. Pairs on which the current policy ranks the completions worse than the reference ($\Delta_\theta < 0$) receive weights exceeding $1/2$, whereas pairs on which the policy already establishes a large positive margin ($\Delta_\theta \gg 0$) receive vanishing weight. Unlike winner-only SFT, the rejected completion explicitly enters the gradient, though shared parameters mean that the realized probabilities of $y_w$ and $y_l$ need not move in opposite directions.
+\end{intuition}
+
+\section{Structural Properties and Limitations of Offline Preferences}
+
+The cancellation of the partition function also reveals what the comparisons cannot identify. For a fixed prompt, form a graph whose vertices are responses and whose edges are observed pairs. The loss sees only differences of $u(y)=\log[\pitheta(y\mid x)/\piref(y\mid x)]$ along edges. Adding a separate constant to each connected component and then renormalizing the policy leaves every observed margin unchanged. With $K$ components, normalization removes only one of these $K$ degrees of freedom in an unrestricted policy.
+
+Consequently, more labels on existing edges can refine local rankings without resolving how much probability belongs to each component. A comparison across components supplies a different kind of information. Parameter sharing can couple disconnected responses in practice, but this coupling is an inductive bias, not evidence supplied by the pairs.
+
+Three consequences follow for training:
+\begin{itemize}
+  \item \textbf{Margin invariance to uniform likelihood decay:} Because the loss depends only on the difference $\log \pitheta(y_w \mid x) - \log \pitheta(y_l \mid x)$, $\mathcal{L}_{\mathrm{DPO}}$ can decrease even while $\log \pitheta(y_w \mid x)$ falls, provided $\log \pitheta(y_l \mid x)$ falls faster.
+  \item \textbf{Off-policy distribution shift:} On a static dataset $\Buffer_{\mathrm{pref}}$, the policy receives no feedback on novel failure modes generated by updated checkpoints. Iterative or online DPO refreshes preference pairs from the current policy to mitigate this shift, though it remains distinct from on-policy policy gradients with value baselines.
+  \item \textbf{Confounded preference signals:} Any systematic correlation in $\Buffer_{\mathrm{pref}}$---such as preferred responses being longer---is directly absorbed into the implicit reward. Length normalization or reference-free variants alter the margin scaling but cannot correct biased preference labels.
+\end{itemize}

@@ -1,0 +1,193 @@
+\chapter{Value Models, TD Learning, and Actor-Critic}
+
+Global scalar baselines ignore prompt difficulty and prefix state. Replacing them with a learned \textbf{value model} (or \textbf{critic}) $\Vphi(x, y_{<t}) \approx \Vpi(x, y_{<t})$ provides a state-dependent expectation at every token position. In an \textbf{actor--critic} architecture, the critic estimates expected remaining return from each prefix while the actor updates $\pitheta$ using a bootstrapped advantage signal derived from the critic.
+
+\section{Value Model and Monte Carlo Regression}
+
+In LLM post-training, the critic typically shares the transformer architecture of the policy (often initialized from the reward model or SFT checkpoint), replacing the vocabulary projection head with a linear scalar head producing $\Vphi(x, y_{<t}) \in \R$ \mbox{at every prefix position $t$}.
+
+Because $\Vpi(S_t) = \Expect[\pi]{\Ret[t] \given S_t}$, the most direct training objective regresses $\Vphi(S_t)$ onto the observed Monte Carlo (MC) return $\Ret[t]$:
+\begin{equation}
+  \mathcal{L}_{\mathrm{MC}}(\phi) = \frac{1}{2} \Expect[\Traj \sim \pi]{\sum_{t=1}^{T} \bigl(\Vphi(S_t) - \Ret[t]\bigr)^2}.
+\end{equation}
+The MC target $\hat{v}_t^{\mathrm{MC}} = \Ret[t]$ is unbiased, but it depends on every stochastic action and transition from $t$ to $T$, causing its variance to grow with horizon length.
+
+\section{Temporal-Difference Learning}
+
+Rather than waiting for the full return $\Ret[t]$, \textbf{one-step temporal-difference learning} (TD($0$)) exploits the Bellman expectation identity $\Vpi(S_t) = \Expect[\pi]{r_t + \gamma \Vpi(S_{t+1}) \given S_t}$ to form a one-step \textbf{bootstrapped target} and corresponding \textbf{TD error}:
+\begin{equation}
+  \hat{v}_t^{\mathrm{TD}} = r_t + \gamma \Vphi(S_{t+1}), \qquad
+  \tderr_t^V = r_t + \gamma \Vphi(S_{t+1}) - \Vphi(S_t), \label{eq:td-target-err}
+\end{equation}
+with the terminal boundary condition $\Vphi(S_{T+1}) = 0$ at a true terminal state.
+
+\subsection{Bias--Variance Decomposition: MC vs.\ TD(0)}
+
+For any fixed state $s = S_t$ and any scalar regression target $\hat{v}_t$ for $\Vpi(s)$, let $\mu(s) \triangleq \Expect[\pi]{\hat{v}_t \given S_t = s}$. Adding and subtracting $\mu(s)$, expanding the square, applying linearity of conditional expectation, and pulling the $S_t$-measurable constant $\mu(s) - \Vpi(s)$ outside the conditional expectations yields the conditional bias--variance decomposition:
+\begin{align}
+  \Expect[\pi]{\bigl(\hat{v}_t - \Vpi(s)\bigr)^2 \given S_t = s}
+  &= \Expect[\pi]{\Bigl(\bigl(\hat{v}_t - \mu(s)\bigr) + \bigl(\mu(s) - \Vpi(s)\bigr)\Bigr)^2 \given S_t = s} \nonumber \\
+  &= \Expect[\pi]{\bigl(\hat{v}_t - \mu(s)\bigr)^2 + 2\bigl(\hat{v}_t - \mu(s)\bigr)\bigl(\mu(s) - \Vpi(s)\bigr) + \bigl(\mu(s) - \Vpi(s)\bigr)^2 \given S_t = s} \nonumber \\
+  &= \Expect[\pi]{\bigl(\hat{v}_t - \mu(s)\bigr)^2 \given S_t = s}
+     + 2\bigl(\mu(s) - \Vpi(s)\bigr)\Expect[\pi]{\hat{v}_t - \mu(s) \given S_t = s}
+     + \bigl(\mu(s) - \Vpi(s)\bigr)^2 \nonumber \\
+  &= \Expect[\pi]{\bigl(\hat{v}_t - \mu(s)\bigr)^2 \given S_t = s}
+     + 2\bigl(\mu(s) - \Vpi(s)\bigr)\bigl(\mu(s) - \mu(s)\bigr)
+     + \bigl(\mu(s) - \Vpi(s)\bigr)^2 \nonumber \\
+  &= \underbrace{\bigl(\Expect[\pi]{\hat{v}_t \given S_t = s} - \Vpi(s)\bigr)^2}_{\text{Bias}^2}
+     + \underbrace{\Var_\pi(\hat{v}_t \mid S_t = s)}_{\text{Variance}}, \label{eq:bv-decomp}
+\end{align}
+where the cross-term vanishes identically because $\Expect[\pi]{\hat{v}_t - \mu(s) \given S_t = s} = \Expect[\pi]{\hat{v}_t \given S_t = s} - \mu(s) = 0$.
+
+Comparing the two targets under \cref{eq:bv-decomp} clarifies their exact trade-off:
+\begin{itemize}
+  \item \textbf{Monte Carlo target ($\hat{v}_t^{\mathrm{MC}} = \Ret[t]$):} Since $\Expect[\pi]{\Ret[t] \given S_t = s} = \Vpi(s)$, the bias is identically zero, while $\Var_\pi(\Ret[t] \mid S_t = s)$ integrates randomness over all future steps $t, t+1, \dots, T$.
+  \item \textbf{TD($0$) target ($\hat{v}_t^{\mathrm{TD}} = r_t + \gamma \Vphi(S_{t+1})$):} Let $e(s') \triangleq \Vphi(s') - \Vpi(s')$ denote the critic approximation error, so that $\Vphi(s') = \Vpi(s') + e(s')$. Substituting this decomposition into $\hat{v}_t^{\mathrm{TD}}$ and applying linearity of expectation alongside the Bellman expectation equation $\Expect[\pi]{r_t + \gamma \Vpi(S_{t+1}) \given S_t = s} = \Vpi(s)$ gives
+  \begin{align}
+    \Expect[\pi]{\hat{v}_t^{\mathrm{TD}} \given S_t = s} - \Vpi(s)
+    &= \Expect[\pi]{r_t + \gamma \Vphi(S_{t+1}) \given S_t = s} - \Vpi(s) \nonumber \\
+    &= \Expect[\pi]{r_t + \gamma \bigl(\Vpi(S_{t+1}) + e(S_{t+1})\bigr) \given S_t = s} - \Vpi(s) \nonumber \\
+    &= \Expect[\pi]{r_t + \gamma \Vpi(S_{t+1}) \given S_t = s} + \gamma\,\Expect[\pi]{e(S_{t+1}) \given S_t = s} - \Vpi(s) \nonumber \\
+    &= \Vpi(s) + \gamma\,\Expect[\pi]{e(S_{t+1}) \given S_t = s} - \Vpi(s) \nonumber \\
+    &= \gamma\,\Expect[\pi]{e(S_{t+1}) \given S_t = s}. \label{eq:td-bias}
+  \end{align}
+  TD($0$) therefore incurs squared bias $\gamma^2 \bigl(\Expect[\pi]{e(S_{t+1}) \given S_t = s}\bigr)^2$, which vanishes only as $\Vphi \to \Vpi$. In exchange, its variance $\Var_\pi(r_t + \gamma \Vphi(S_{t+1}) \mid S_t = s)$ depends solely on the single next transition $(A_t, r_t, S_{t+1})$ rather than the entire future trajectory.
+\end{itemize}
+
+\subsection{Semi-Gradient TD(0) vs.\ Bellman Residual Minimization}
+
+\begin{definition}{Semi-Gradient TD(0) Update}{td0}
+  Let $\sg{\cdot}$ denote the \textbf{stop-gradient} operator, which preserves the numerical value of its argument while zeroing its derivative with respect to $\phi$. The semi-gradient TD($0$) loss is
+  \begin{equation}
+    \mathcal{L}_{\mathrm{TD}}(\phi) = \frac{1}{2} \bigl(\sg{r_t + \gamma \Vphi(S_{t+1})} - \Vphi(S_t)\bigr)^2.
+  \end{equation}
+  Differentiating with respect to $\phi$ via the chain rule (where $\gradphi \sg{r_t + \gamma \Vphi(S_{t+1})} = 0$) yields
+  \begin{align}
+    \gradphi \mathcal{L}_{\mathrm{TD}}(\phi)
+    &= \bigl(\sg{r_t + \gamma \Vphi(S_{t+1})} - \Vphi(S_t)\bigr)\,\gradphi\bigl(\sg{r_t + \gamma \Vphi(S_{t+1})} - \Vphi(S_t)\bigr) \nonumber \\
+    &= \bigl(r_t + \gamma \Vphi(S_{t+1}) - \Vphi(S_t)\bigr)\bigl(0 - \gradphi \Vphi(S_t)\bigr) \nonumber \\
+    &= -\bigl(r_t + \gamma \Vphi(S_{t+1}) - \Vphi(S_t)\bigr)\gradphi \Vphi(S_t) \nonumber \\
+    &= -\tderr_t^V \, \gradphi \Vphi(S_t), \label{eq:semigrad}
+  \end{align}
+  so gradient descent with critic learning rate $\alpha_v > 0$ produces the update
+  \begin{equation}
+    \phi \gets \phi + \alpha_v \, \tderr_t^V \, \gradphi \Vphi(S_t).
+  \end{equation}
+\end{definition}
+
+It is important to distinguish \cref{eq:semigrad} from direct minimization of the \textbf{mean-squared Bellman residual}. Since $(\BellmanPi \Vphi)(S_t) - \Vphi(S_t) = \Expect[\pi]{r_t + \gamma \Vphi(S_{t+1}) \given S_t} - \Vphi(S_t) = \Expect[\pi]{\tderr_t^V \given S_t}$, this objective is
+\begin{equation}
+  \mathcal{L}_{\mathrm{BR}}(\phi)
+  = \frac{1}{2}\Expect[\pi]{\bigl((\BellmanPi \Vphi)(S_t) - \Vphi(S_t)\bigr)^2}
+  = \frac{1}{2}\Expect[\pi]{\Bigl(\Expect[\pi]{\tderr_t^V \given S_t}\Bigr)^2}.
+\end{equation}
+Differentiating $\mathcal{L}_{\mathrm{BR}}(\phi)$ with respect to $\phi$ via the chain rule gives
+\begin{align}
+  \gradphi \mathcal{L}_{\mathrm{BR}}(\phi)
+  &= \Expect[\pi]{\Expect[\pi]{\tderr_t^V \given S_t}\, \gradphi \Expect[\pi]{\tderr_t^V \given S_t}} \nonumber \\
+  &= \Expect[\pi]{\Expect[\pi]{\tderr_t^V \given S_t}\, \Expect[\pi]{\gradphi\bigl(r_t + \gamma \Vphi(S_{t+1}) - \Vphi(S_t)\bigr) \given S_t}} \nonumber \\
+  &= \Expect[\pi]{\Expect[\pi]{\tderr_t^V \given S_t}\, \Expect[\pi]{\gamma \gradphi \Vphi(S_{t+1}) - \gradphi \Vphi(S_t) \given S_t}} \nonumber \\
+  &= -\Expect[\pi]{\Expect[\pi]{\tderr_t^V \given S_t}\Bigl(\gradphi \Vphi(S_t) - \gamma \Expect[\pi]{\gradphi \Vphi(S_{t+1}) \given S_t}\Bigr)}. \label{eq:br-true-grad}
+\end{align}
+By contrast, if one omits the stop-gradient and differentiates the single-sample squared TD error $\frac{1}{2}(\tderr_t^V)^2$ directly, the chain rule yields
+\begin{align}
+  \gradphi\!\left[\frac{1}{2}(\tderr_t^V)^2\right]
+  &= \tderr_t^V \, \gradphi\bigl(r_t + \gamma \Vphi(S_{t+1}) - \Vphi(S_t)\bigr) \nonumber \\
+  &= \tderr_t^V \bigl(\gamma \gradphi \Vphi(S_{t+1}) - \gradphi \Vphi(S_t)\bigr) \nonumber \\
+  &= -\tderr_t^V \bigl(\gradphi \Vphi(S_t) - \gamma \gradphi \Vphi(S_{t+1})\bigr). \label{eq:br-naive-grad}
+\end{align}
+Taking the expectation of \cref{eq:br-naive-grad} via the tower property conditioned on $S_t$, pulling the $S_t$-measurable factor $\gradphi \Vphi(S_t)$ outside the inner expectation, and expanding the second term via $\Expect{XY \given S_t} = \Expect{X \given S_t}\Expect{Y \given S_t} + \Cov(X, Y \mid S_t)$ exposes the \textbf{double-sampling bias} explicitly:
+\begin{align*}
+  \Expect[\pi]{\gradphi\!\left[\frac{1}{2}(\tderr_t^V)^2\right]}
+  &= -\Expect[\pi]{\Expect[\pi]{\tderr_t^V \gradphi \Vphi(S_t) - \gamma\, \tderr_t^V \gradphi \Vphi(S_{t+1}) \given S_t}} \\
+  &= -\Expect[\pi]{\Expect[\pi]{\tderr_t^V \given S_t}\gradphi \Vphi(S_t) - \gamma\,\Expect[\pi]{\tderr_t^V \gradphi \Vphi(S_{t+1}) \given S_t}} \\
+  &= -\Expect[\pi]{\Expect[\pi]{\tderr_t^V \given S_t}\gradphi \Vphi(S_t)
+     - \gamma\Bigl(\Expect[\pi]{\tderr_t^V \given S_t}\Expect[\pi]{\gradphi \Vphi(S_{t+1}) \given S_t}
+     + \Cov_\pi\!\left(\tderr_t^V, \gradphi \Vphi(S_{t+1}) \given S_t\right)\Bigr)} \\
+  &= -\Expect[\pi]{\Expect[\pi]{\tderr_t^V \given S_t}\Bigl(\gradphi \Vphi(S_t) - \gamma \Expect[\pi]{\gradphi \Vphi(S_{t+1}) \given S_t}\Bigr)}
+     + \gamma\,\Expect[\pi]{\Cov_\pi\!\left(\tderr_t^V, \gradphi \Vphi(S_{t+1}) \given S_t\right)} \\
+  &= \gradphi \mathcal{L}_{\mathrm{BR}}(\phi)
+     + \gamma\,\Expect[\pi]{\Cov_\pi\!\left(\tderr_t^V, \gradphi \Vphi(S_{t+1}) \given S_t\right)}.
+\end{align*}
+Because the conditional covariance term is generally nonzero whenever $A_t$ or $S_{t+1}$ is stochastic, \cref{eq:br-naive-grad} is a biased estimator of \cref{eq:br-true-grad} unless two independent next-step samples are drawn from $S_t$—one for $\tderr_t^V$ and one for $\gradphi \Vphi(S_{t+1})$. Semi-gradient TD($0$) avoids this double-sampling problem altogether and instead seeks a fixed point of the projected Bellman operator.
+
+\Needspace{8\baselineskip}
+\begin{intuition}[TD Error on Autoregressive LLM Tokens]
+  With $\gamma = 1$ and sparse outcome reward ($r_t = 0$ for $t < T$, $r_T = R(x, y)$), the nonterminal TD error reduces to the increment in predicted value induced by token $y_t$:
+  \begin{equation}
+    \tderr_t^V = \Vphi(x, y_{\le t}) - \Vphi(x, y_{<t}).
+  \end{equation}
+  When $\Vphi$ accurately tracks $\Vpi$, $\tderr_t^V > 0$ indicates that emitting $y_t$ increased the expected final reward relative to the policy's average continuation from $y_{<t}$.
+\end{intuition}
+
+\section{From Prediction to Control: SARSA and Q-Learning}
+\label{sec:td-control}
+
+Prediction holds a policy fixed and asks what it earns. Control changes what the agent does next. In exact policy iteration, first evaluate $Q^\pi$, then choose $\pi'$ greedy with respect to it. Why does changing just the next action help when the policy will actually change at every step?
+\[
+  \underbrace{\max_a Q^\pi(s,a)}_{(T^{\pi'} V^\pi)(s)}
+  \ge \sum_a \pi(a\mid s)Q^\pi(s,a)=V^\pi(s).
+\]
+Here $T^{\pi'}$ backs up one step under $\pi'$. Monotonicity preserves the inequality on repeated application; in a finite discounted MDP the iterates converge to $V^{\pi'}$. This proves improvement for exact evaluation. Value iteration instead interleaves a single optimality backup with each new greedy choice. With samples, even the choice of what to back up matters.
+
+With sampled transitions, the update $Q(s,a)\gets Q(s,a)+\alpha[Y-Q(s,a)]$ hides two independent choices: which policy defines future behavior, and how its expectation is estimated. At a nonterminal successor $s'$ the targets are
+\begin{align*}
+ Y_{\mathrm{SARSA}} &= r+\gamma Q(s',a'),\qquad a'\sim\pi(\cdot\mid s'),\\
+ Y_{\mathrm{Expected\ SARSA}} &= r+\gamma\sum_b\pi(b\mid s')Q(s',b),\\
+ Y_{\mathrm{Q\text{-}learning}} &= r+\gamma\max_b Q(s',b).
+\end{align*}
+Conditioning on the transition and holding $Q$ fixed, averaging over $a'$ removes a source of variance without changing the first target's expectation. Taking the maximum changes the target policy itself. Q-learning can therefore learn about greedy continuation from exploratory behavior, provided the relevant actions are covered. At termination all three targets reduce to $r$.
+
+The maximum also couples selection to estimation. Even when every estimate is unbiased, convexity gives $\mathbb{E}[\max_b \widehat Q_b]\ge\max_b\mathbb{E}[\widehat Q_b]$. The selected action tends to inherit favorable errors. In a fixed dataset, unsupported actions may never receive corrective evidence. This is a limitation of the data behind the backup, not of the tabular improvement proof.
+
+The distinction carries directly into post-training. Averaging more independent continuations estimates the actor's prefix value more precisely. Keeping the best continuation instead estimates the performance of a search procedure. A critic fitted to the latter can predict its labels accurately while systematically overstating what the actor can achieve unaided.
+
+\section{Actor-Critic}
+
+In an \textbf{actor--critic} method, the policy-gradient weight $\Ret[t] - \Vphi(S_t)$ is replaced by the one-step TD error $\tderr_t^V$. The following result justifies this substitution whenever the critic is accurate.
+
+\begin{theorem}{TD Error as an Advantage Estimator}{td-advantage}
+  If the critic is exact ($\Vphi = \Vpi$), then the one-step TD error $\tderr_t^V = r_t + \gamma \Vpi(S_{t+1}) - \Vpi(S_t)$ is a conditionally \textbf{unbiased} estimator of the advantage function $\Api(s, a)$:
+  \begin{equation}
+    \Expect[\pi]{\tderr_t^V \given S_t = s, A_t = a} = \Api(s, a).
+  \end{equation}
+  \textbf{Proof:} Conditioning on $(S_t = s, A_t = a)$ fixes $\Vpi(S_t) = \Vpi(s)$. Applying linearity of conditional expectation, expanding the expectation over $S_{t+1} \sim P(\cdot \mid s, a)$, and invoking the one-step Bellman expectation identity for $\Qpi(s, a)$ from \cref{thm:bellman-expectation} yields
+  \begin{align*}
+    \Expect[\pi]{\tderr_t^V \given S_t = s, A_t = a}
+    &= \Expect[\pi]{r_t + \gamma \Vpi(S_{t+1}) - \Vpi(S_t) \given S_t = s, A_t = a} \\
+    &= \Expect[\pi]{r_t \given S_t = s, A_t = a} + \gamma\,\Expect[\pi]{\Vpi(S_{t+1}) \given S_t = s, A_t = a} - \Expect[\pi]{\Vpi(S_t) \given S_t = s, A_t = a} \\
+    &= r(s, a) + \gamma \sum_{s' \in \StateSpace} P(s' \mid s, a)\, \Vpi(s') - \Vpi(s) \\
+    &= \Qpi(s, a) - \Vpi(s) \\
+    &= \Api(s, a).
+  \end{align*}
+\end{theorem}
+
+By the law of iterated expectations (tower property), conditioning on $(S_t, A_t)$ makes $\gradtheta \log \pitheta(A_t \mid S_t)$ constant with respect to the inner expectation, so when $\Vphi = \Vpi$ substituting $\tderr_t^V$ into the policy gradient recovers the exact gradient:
+\begin{align}
+  \Expect[\pi]{\gradtheta \log \pitheta(A_t \mid S_t)\, \tderr_t^V}
+  &= \Expect[(S_t, A_t)]{\Expect[\pi]{\gradtheta \log \pitheta(A_t \mid S_t)\, \tderr_t^V \given S_t, A_t}} \nonumber \\
+  &= \Expect[(S_t, A_t)]{\gradtheta \log \pitheta(A_t \mid S_t)\, \Expect[\pi]{\tderr_t^V \given S_t, A_t}} \nonumber \\
+  &= \Expect[(S_t, A_t)]{\gradtheta \log \pitheta(A_t \mid S_t)\, \Api(S_t, A_t)}.
+\end{align}
+When $\Vphi \ne \Vpi$, however, the critic error $e = \Vphi - \Vpi$ directly biases the actor update.
+
+\begin{algorithm}[htbp]
+  \caption{Token-Level Actor-Critic for LLM RL}
+  \label{alg:actor-critic}
+  \begin{algorithmic}[1]
+    \Require Actor $\pitheta$, Critic $\Vphi$, learning rates $\alpha_\theta, \alpha_v$
+    \For{step $= 1, 2, \dots$}
+      \State Sample prompt $x \sim \Buffer$ and generate completion $y = (y_1, \dots, y_T) \sim \pitheta(\cdot \mid x)$
+      \State Compute per-token rewards $r_t$ (e.g., KL penalty for $t < T$, outcome reward $+ \text{KL}$ at $t = T$)
+      \For{$t = 1, \dots, T$}
+        \State $\tderr_t^V \gets r_t + \gamma \Vphi(x, y_{\le t}) \Ind_{\{t < T\}} - \Vphi(x, y_{<t})$
+        \State $\phi \gets \phi + \alpha_v \, \tderr_t^V \, \gradphi \Vphi(x, y_{<t})$ \Comment{Semi-gradient critic update}
+        \State $\theta \gets \theta + \alpha_\theta \, \tderr_t^V \, \gradtheta \log \pitheta(y_t \mid x, y_{<t})$ \Comment{Actor update}
+      \EndFor
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{pitfall}[Critic Approximation Error and Actor Bias]
+  When the critic is inaccurate ($\Vphi \ne \Vpi$), the approximation error $e(S_{t+1}) = \Vphi(S_{t+1}) - \Vpi(S_{t+1})$ enters $\tderr_t^V$ directly and introduces a bias of $\gamma\,\Expect[\pi]{e(S_{t+1}) \given S_t, A_t}$ into the one-step advantage estimate. Reducing this dependence on a single bootstrapped value motivates multi-step returns and Generalized Advantage Estimation, which we derive next.
+\end{pitfall}

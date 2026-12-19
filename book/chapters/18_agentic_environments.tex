@@ -1,0 +1,108 @@
+\chapter{Interactive Environments and Verifiable Task Scaling}
+\label{ch:agentic-env}
+
+In agentic reinforcement learning, the training signal depends as much on the interactive environment as on the optimization algorithm. An environment must expose meaningful actions, return informative observations, reset reproducibly, and grade terminal outcomes without leakage. Scaling task volume produces reliable policy improvements only when these foundational invariants hold.
+
+\section{Formal Requirements for a Training Environment}
+
+An executable agentic task instance can be formalized as a tuple $\mathcal{I} = (x, s_0^{\mathrm{env}}, \mathcal{T}_{\mathcal{E}}, \mathcal{O}_{\mathcal{E}}, V)$, where $x$ is the task specification, $s_0^{\mathrm{env}} \in \StateSpace_{\mathcal{E}}$ is the initial environment state, $\mathcal{T}_{\mathcal{E}}(s' \mid s, a)$ is the state transition kernel, $\mathcal{O}_{\mathcal{E}}(o \mid s, a)$ is the observation kernel, and $V: \StateSpace_{\mathcal{E}} \times \Traj \to \{0, 1\}$ is the terminal verifier. Five structural properties determine whether $\mathcal{I}$ yields a clean learning signal:
+
+\begin{enumerate}
+  \item \textbf{Outcome-based verification.} The verifier $V(s_T^{\mathrm{env}}, \Traj)$ must inspect the actual terminal state—such as unit-test execution, database rows, modified files, or grounded citations—rather than trusting the agent's self-reported completion claim.
+  \item \textbf{Verifier isolation.} Partition the latent state as $s^{\mathrm{env}} = (s^{\mathrm{work}}, s^{\mathrm{ver}})$, where $s^{\mathrm{work}}$ is the agent's writable workspace and $s^{\mathrm{ver}}$ holds hidden tests, reference data, and grading scripts. Every admissible action must leave the verifier partition invariant:
+  \begin{equation}
+    \mathcal{T}_{\mathcal{E}}\!\left(s'^{\mathrm{ver}} = s^{\mathrm{ver}} \given s, a\right) = 1
+    \qquad \forall\, a \in \ActionSpace.
+  \end{equation}
+  Violating this invariance permits reward hacking in which the policy edits the grader instead of solving the task.
+  \item \textbf{Fast, deterministic resets.} Group-relative algorithms estimate advantages by comparing $G$ rollouts launched from the same starting state $s_0^{\mathrm{env}}$. Resetting to an identical $s_0^{\mathrm{env}}$ (and controlling or logging external stochasticity) ensures that differences in terminal return reflect policy actions rather than residual state left by earlier episodes.
+  \item \textbf{Informative error observations.} When an action fails, $\mathcal{O}_{\mathcal{E}}(\cdot \mid s, a)$ should expose actionable diagnostics—such as stack traces, exit codes, or schema mismatches—so the policy can update its belief over $s_k^{\mathrm{env}}$ and recover on subsequent turns.
+  \item \textbf{Information-bearing tools.} Tool use is learnable only when querying the environment strictly reduces uncertainty about the optimal action, i.e., when the observations $o_k$ carry information not already encoded in the prompt $x$.
+\end{enumerate}
+
+\subsection{Signal Attenuation from Noisy Verification}
+
+Flaky tests, non-deterministic resets, or brittle graders corrupt the policy gradient even when the underlying task is well-posed. To quantify this effect, let $R^*(\Traj) \in \{0, 1\}$ denote the true task outcome and let $\tilde{R}(\Traj) \in \{0, 1\}$ be the observed verifier score, subject to asymmetric false-negative rate $\alpha = \Prob(\tilde{R}=0 \mid R^*=1)$ and false-positive rate $\beta = \Prob(\tilde{R}=1 \mid R^*=0)$. Thus $\Prob(\tilde{R}=1 \mid R^*=1) = 1 - \alpha$ and $\Prob(\tilde{R}=1 \mid R^*=0) = \beta$. Conditioned on $\Traj$ (and hence on $R^*(\Traj) \in \{0, 1\}$), $\tilde{R}(\Traj)$ is a Bernoulli random variable whose mean is an affine contraction of the true reward:
+\begin{align}
+  \Expect{\tilde{R}(\Traj) \given \Traj}
+  &= \Prob\!\left(\tilde{R}(\Traj) = 1 \given R^*(\Traj)\right) \nonumber \\
+  &= (1 - \alpha)\, R^*(\Traj) + \beta\,\bigl(1 - R^*(\Traj)\bigr) \nonumber \\
+  &= (1 - \alpha)\, R^*(\Traj) + \beta - \beta\, R^*(\Traj) \nonumber \\
+  &= (1 - \alpha - \beta)\, R^*(\Traj) + \beta.
+\end{align}
+Substituting $\tilde{R}(\Traj)$ into the policy gradient and applying the law of iterated expectations over $(\Traj, \tilde{R})$ yields
+\begin{align}
+  \Expect[\Traj, \tilde{R}]{\tilde{R}(\Traj)\, \gradtheta \log P_\theta(\Traj \mid x)}
+  &= \Expect[\Traj]{\Expect{\tilde{R}(\Traj) \given \Traj}\, \gradtheta \log P_\theta(\Traj \mid x)} \nonumber \\
+  &= \Expect[\Traj]{\Bigl((1 - \alpha - \beta)\, R^*(\Traj) + \beta\Bigr) \gradtheta \log P_\theta(\Traj \mid x)} \nonumber \\
+  &= (1 - \alpha - \beta)\,\Expect[\Traj]{R^*(\Traj)\, \gradtheta \log P_\theta(\Traj \mid x)}
+     + \beta\,\Expect[\Traj]{\gradtheta \log P_\theta(\Traj \mid x)}.
+\end{align}
+The constant offset $\beta$ drops out identically by the zero-mean score identity:
+\begin{align}
+  \beta\,\Expect[\Traj]{\gradtheta \log P_\theta(\Traj \mid x)}
+  &= \beta \sum_{\Traj} P_\theta(\Traj \mid x)\, \frac{\gradtheta P_\theta(\Traj \mid x)}{P_\theta(\Traj \mid x)} \nonumber \\
+  &= \beta \sum_{\Traj} \gradtheta P_\theta(\Traj \mid x) \nonumber \\
+  &= \beta\, \gradtheta \sum_{\Traj} P_\theta(\Traj \mid x) \nonumber \\
+  &= \beta\, \gradtheta(1) = 0.
+\end{align}
+Identifying $\Expect[\Traj]{R^*(\Traj)\, \gradtheta \log P_\theta(\Traj \mid x)} = \gradtheta J^*(\theta)$, the expected gradient under noisy verification reduces to
+\begin{equation}
+  \Expect[\Traj, \tilde{R}]{\tilde{R}(\Traj)\, \gradtheta \log P_\theta(\Traj \mid x)}
+  = (1 - \alpha - \beta)\, \gradtheta J^*(\theta).
+\end{equation}
+Moreover, letting $q(R^*) \coloneqq (1 - \alpha)R^* + \beta(1 - R^*)$ denote the conditional Bernoulli success parameter, verifier noise injects conditional variance into every rollout:
+\begin{align}
+  \Var\!\bigl(\tilde{R}(\Traj) \mid R^*(\Traj)\bigr)
+  &= q\!\bigl(R^*(\Traj)\bigr)\bigl(1 - q\!\bigl(R^*(\Traj)\bigr)\bigr) \nonumber \\
+  &= \alpha(1 - \alpha)\, R^*(\Traj) + \beta(1 - \beta)\,\bigl(1 - R^*(\Traj)\bigr),
+\end{align}
+where the second equality holds by checking both cases $R^*(\Traj) \in \{0, 1\}$. Thus, verifier noise attenuates the true gradient magnitude by $(1 - \alpha - \beta)$ while adding non-zero variance to every sample. In the degenerate regime $\alpha + \beta \to 1$, the signal vanishes entirely; if $\alpha + \beta > 1$, the expected gradient reverses sign.
+
+\section{Core Agentic Task Domains}
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}p{2.4cm}p{3.6cm}p{4.0cm}p{4.3cm}@{}}
+    \toprule
+    \textbf{Domain} & \textbf{Action Space (Tools)} & \textbf{Verification Mechanism} & \textbf{Core Skill Learned by RL} \\
+    \midrule
+    \textbf{Coding / SWE} & Bash shell, file read/edit, grep, test runner & Hidden unit/integration test suite (Pass/Fail) & Hypothesis-driven debugging, test-first verification \\
+    \textbf{Deep Research} & Web search, URL fetch/browse, code interpreter & Exact-match QA or Rubric-based Judge & Refine queries across hops and cross-check sources \\
+    \textbf{OS / Tool-Use} & GUI click/type, API calls, SQL/shell & Final DB / filesystem / DOM state diff & Long-horizon workflow execution, error recovery \\
+    \bottomrule
+  \end{tabular}
+  \caption{Representative agentic task domains, tool interfaces, verification mechanisms, and target behaviors.}
+  \label{tab:agentic-domains}
+\end{table}
+
+\begin{intuition}[Shared Meta-Behaviors Across Agentic Domains]
+  Although software debugging, web research, and OS manipulation expose distinct tool schemas, all three instantiate the same POMDP decision structure: gathering diagnostic evidence to narrow the belief state $b_k(s_k^{\mathrm{env}})$, forming hypotheses, verifying intermediate state, and revising plans upon error.
+\end{intuition}
+
+\Needspace{15\baselineskip}
+\section{Scaling Verifiable Task Pools}
+
+Hand-authoring environments and test suites does not scale to the volume required for broad agentic post-training. Three automated pipelines address this bottleneck while preserving verifiable grading:
+
+\begin{enumerate}
+  \item \textbf{Execution-Verified Historical Mining (SWE / Coding):}
+  Extract candidate tasks from historical pull requests that bundle an implementation patch with tests. Denote the repository states before and after the reference patch by $s_{\mathrm{pre}}$ and $s_{\mathrm{post}}$, the newly introduced tests by $V_{\mathrm{new}}$, and the existing regression suite by $V_{\mathrm{reg}}$. A mined instance is admitted only if execution confirms both transition validity (\texttt{FAIL\_TO\_PASS}) and regression invariance (\texttt{PASS\_TO\_PASS}):
+  \begin{equation}
+    V_{\mathrm{new}}(s_{\mathrm{pre}}) = 0, \qquad
+    V_{\mathrm{new}}(s_{\mathrm{post}}) = 1, \qquad
+    V_{\mathrm{reg}}(s_{\mathrm{pre}}) = V_{\mathrm{reg}}(s_{\mathrm{post}}) = 1.
+  \end{equation}
+
+  \item \textbf{Backward / Reverse Task Synthesis (Search, SQL, Synthetic Bugs):}
+  Start from a verifiable target and work backward:
+  \begin{itemize}
+    \item \emph{Research:} Link documents to a unique answer. Check that no intermediate hop can be skipped.
+    \item \emph{Coding:} Break a passing test with a semantic change. Write the issue from the failure trace.
+  \end{itemize}
+
+  \item \textbf{State-Diff and Rubric Verifiers for Open-Ended Tasks:}
+  Compare required database or file changes with a reference state. For prose, score each rubric item against cited evidence. In both cases, check for unintended changes \mbox{outside the requested scope}.
+\end{enumerate}

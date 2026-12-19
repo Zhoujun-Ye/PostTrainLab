@@ -1,0 +1,94 @@
+\chapter{GSPO and Truncated Importance Sampling (TIS)}
+\label{ch:gspo}
+
+\href{https://arxiv.org/abs/2507.18071}{Group Sequence Policy Optimization (GSPO)} and \href{https://www.opt-ml.org/papers/2025/paper116.pdf}{Truncated Importance Sampling (TIS)} address two distinct sources of variance and bias in LLM reinforcement learning. GSPO shifts the importance ratio and clipping boundary from individual tokens to whole completions, while TIS caps importance weights that correct numerical or behavioral discrepancies between the inference engine and the training engine.
+
+\section{Limitations of Token-Level Clipping Under Sequence Rewards}
+
+In token-level PPO and GRPO, every token $t$ in completion $y_i$ shares the same sequence-level advantage $\hat{A}_i$, yet each token maintains its own importance ratio $r_{i,t}(\theta) = \frac{\pitheta(y_{i,t} \mid x, y_{i,<t})}{\piold(y_{i,t} \mid x, y_{i,<t})}$ and its own clipping decision. Two failure modes arise from this mismatch:
+\begin{itemize}
+  \item \textbf{Granularity mismatch:} Because the reward and advantage are defined at the sequence level, clipping individual tokens independently can silence subsets of a completion while continuing to update other tokens from the same trajectory.
+  \item \textbf{High-variance token ratios in MoE architectures:} In mixture-of-experts (MoE) models, small parameter updates can alter discrete expert routing decisions for specific tokens, causing sharp localized spikes in $r_{i,t}(\theta)$ even when the sequence-level \mbox{policy shift is modest}.
+\end{itemize}
+
+\section{Sequence-Level Importance Ratio and the GSPO Gradient}
+
+The exact sequence likelihood ratio $\frac{\pitheta(y_i \mid x)}{\piold(y_i \mid x)} = \prod_{t=1}^{|y_i|} r_{i,t}(\theta)$ grows or shrinks exponentially with sequence length $|y_i|$, making unnormalized sequence ratios numerically unstable for long completions. GSPO instead defines a length-normalized geometric mean ratio:
+
+\begin{definition}{GSPO Sequence Importance Ratio and Objective}{gspo}
+  For prompt $x$ and completion $y_i$ of length $|y_i|$, the length-normalized sequence importance ratio is the geometric mean of the token-level importance ratios:
+  \begin{align}
+    s_i(\theta)
+    &= \left(\frac{\pitheta(y_i \mid x)}{\piold(y_i \mid x)}\right)^{\!\frac{1}{|y_i|}} \nonumber \\
+    &= \exp\!\left(\log\!\left[\left(\frac{\pitheta(y_i \mid x)}{\piold(y_i \mid x)}\right)^{\!\frac{1}{|y_i|}}\right]\right) \nonumber \\
+    &= \exp\!\left(\frac{1}{|y_i|} \log \frac{\pitheta(y_i \mid x)}{\piold(y_i \mid x)}\right) \nonumber \\
+    &= \exp\!\left(\frac{1}{|y_i|} \log \prod_{t=1}^{|y_i|} \frac{\pitheta(y_{i,t} \mid x, y_{i,<t})}{\piold(y_{i,t} \mid x, y_{i,<t})}\right) \nonumber \\
+    &= \exp\!\left(\frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \log \frac{\pitheta(y_{i,t} \mid x, y_{i,<t})}{\piold(y_{i,t} \mid x, y_{i,<t})}\right) \nonumber \\
+    &= \exp\!\left(\frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \Bigl(\log \pitheta(y_{i,t} \mid x, y_{i,<t}) - \log \piold(y_{i,t} \mid x, y_{i,<t})\Bigr)\right).
+  \end{align}
+  Given group size $G$, group-relative sequence advantage $\hat{A}_i$, and clipping tolerance $\epsilon$, GSPO clips $s_i(\theta)$ once per completion and maximizes
+  \begin{equation}
+    J_{\mathrm{GSPO}}(\theta) = \Expect[x \sim \Buffer,\, \{y_i\}_{i=1}^G \sim \piold(\cdot \mid x)]{
+      \frac{1}{G} \sum_{i=1}^{G} \min\!\Big( s_i(\theta)\hat{A}_i,\; \clip\!\big(s_i(\theta), 1 - \epsilon, 1 + \epsilon\big)\hat{A}_i \Big)
+    }.
+  \end{equation}
+\end{definition}
+
+\subsection{Step-by-Step Gradient Derivation and Contrast with GRPO}
+
+Let $u_i(\theta) = \frac{1}{|y_i|}\sum_{t=1}^{|y_i|}\bigl(\log \pitheta(y_{i,t} \mid x, y_{i,<t}) - \log \piold(y_{i,t} \mid x, y_{i,<t})\bigr)$ so that $s_i(\theta) = \exp\!\bigl(u_i(\theta)\bigr)$. Because $\piold$ is frozen, $\gradtheta \log \piold(y_{i,t} \mid x, y_{i,<t}) = 0$, and differentiating $u_i(\theta)$ gives
+\begin{align}
+  \gradtheta u_i(\theta)
+  &= \frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \Bigl(\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}) - \underbrace{\gradtheta \log \piold(y_{i,t} \mid x, y_{i,<t})}_{= 0}\Bigr) \nonumber \\
+  &= \frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}).
+\end{align}
+Applying the exponential chain rule $\gradtheta \exp\!\bigl(u_i(\theta)\bigr) = \exp\!\bigl(u_i(\theta)\bigr)\,\gradtheta u_i(\theta)$ yields:
+\begin{align}
+  \gradtheta s_i(\theta)
+  &= \gradtheta \exp\!\bigl(u_i(\theta)\bigr) \nonumber \\
+  &= \exp\!\bigl(u_i(\theta)\bigr)\,\gradtheta u_i(\theta) \nonumber \\
+  &= s_i(\theta)\,\frac{1}{|y_i|}\sum_{t=1}^{|y_i|} \gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}).
+\end{align}
+Let $\Ind_{\mathrm{active}}^{\mathrm{seq}}(i) \in \{0, 1\}$ indicate that $s_i(\theta)$ lies on the active (unclipped) branch for completion $i$, and let $\Ind_{\mathrm{active}}^{\mathrm{tok}}(i, t)$ denote the corresponding token-level indicator in GRPO. Multiplying $\gradtheta s_i(\theta)$ by $\Ind_{\mathrm{active}}^{\mathrm{seq}}(i)\,\hat{A}_i$ and comparing directly with GRPO's per-completion gradient contribution (for $\beta = 0$):
+\begin{align}
+  \gradtheta J_{i}^{\mathrm{GRPO}}(\theta)
+  &= \frac{\hat{A}_i}{|y_i|}\sum_{t=1}^{|y_i|} \Ind_{\mathrm{active}}^{\mathrm{tok}}(i, t)\,r_{i,t}(\theta)\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}), \\
+  \gradtheta J_{i}^{\mathrm{GSPO}}(\theta)
+  &= \Ind_{\mathrm{active}}^{\mathrm{seq}}(i)\,\frac{s_i(\theta)\,\hat{A}_i}{|y_i|}\sum_{t=1}^{|y_i|} \gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}).
+\end{align}
+The structural difference is immediate: in GRPO, each token carries its own ratio $r_{i,t}(\theta)$ and independent clipping gate, whereas in GSPO every token in completion $y_i$ shares the single weight $s_i(\theta)\hat{A}_i / |y_i|$ and a single sequence-level clipping decision. Because $\log s_i(\theta)$ averages log-ratios across all $|y_i|$ tokens, isolated token outliers (such as MoE routing fluctuations) have $O(1/|y_i|)$ influence on $s_i(\theta)$ rather than triggering token-wise spikes. Conversely, $\log s_i(\theta)$ typically has much smaller variance than individual $\log r_{i,t}(\theta)$---and opposite-signed token shifts can cancel in the mean---so the sequence-level clipping threshold $\epsilon$ operates on a different scale from token-level defaults.
+
+\section{Truncated Importance Sampling (TIS) for Engine Mismatch}
+
+Even when the inference engine and training engine load identical checkpoint weights, differences in numerical kernels, quantization, batching, or parallelism can cause the actual sampling distribution $\pi_{\mathrm{infer}}(\cdot \mid h_t)$ to differ from the training engine's evaluated distribution $\pi_{\mathrm{train}}(\cdot \mid h_t)$ at prefix $h_t$. Assuming $\supp\bigl(\pi_{\mathrm{train}}(\cdot \mid h_t)\bigr) \subseteq \supp\bigl(\pi_{\mathrm{infer}}(\cdot \mid h_t)\bigr)$, exact token-level importance sampling corrects the expectation of any statistic $f(a)$ at a fixed prefix $h_t$:
+\begin{equation}
+  \Expect[a \sim \pi_{\mathrm{train}}(\cdot \mid h_t)]{f(a)}
+  = \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{
+      \underbrace{\frac{\pi_{\mathrm{train}}(a \mid h_t)}{\pi_{\mathrm{infer}}(a \mid h_t)}}_{\rho_t(a)} f(a)}.
+\end{equation}
+As with PPO's token ratio, $\rho_t(a)$ corrects only the conditional action distribution given $h_t$, not the mismatch in prefix occupancy $d^{\pi_{\mathrm{infer}}}(h_t)$ versus $d^{\pi_{\mathrm{train}}}(h_t)$.
+
+When $\pi_{\mathrm{infer}}(a \mid h_t) \ll \pi_{\mathrm{train}}(a \mid h_t)$ on tail tokens, $\rho_t(a)$ can become arbitrarily large, inflating gradient variance. \textbf{Truncated Importance Sampling (TIS)} caps the ratio at a threshold $C > 0$, replacing $\rho_t(a)$ with $\min\bigl(\rho_t(a), C\bigr)$. To quantify the resulting truncation bias, write $(z)_+ = \max(z, 0)$ and verify the pointwise identity $\min(\rho, C) = \rho - (\rho - C)_+$ across both cases:
+\begin{itemize}
+  \item If $\rho \le C$, then $\min(\rho, C) = \rho$ and $(\rho - C)_+ = 0$, so $\rho - (\rho - C)_+ = \rho$.
+  \item If $\rho > C$, then $\min(\rho, C) = C$ and $(\rho - C)_+ = \rho - C$, so $\rho - (\rho - C)_+ = \rho - (\rho - C) = C$.
+\end{itemize}
+Multiplying both sides by $f(a)$ and taking the expectation under $a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)$ decomposes the truncated estimator into the exact target expectation minus an explicit upper-tail bias term:
+\begin{align}
+  \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\min\!\bigl(\rho_t(a), C\bigr)\,f(a)}
+  &= \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\Bigl(\rho_t(a) - \bigl(\rho_t(a) - C\bigr)_+\Bigr)\,f(a)} \nonumber \\
+  &= \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\rho_t(a)\,f(a) - \bigl(\rho_t(a) - C\bigr)_+\,f(a)} \nonumber \\
+  &= \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\rho_t(a)\,f(a)}
+   - \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\bigl(\rho_t(a) - C\bigr)_+\,f(a)} \nonumber \\
+  &= \sum_{a} \pi_{\mathrm{infer}}(a \mid h_t)\,\frac{\pi_{\mathrm{train}}(a \mid h_t)}{\pi_{\mathrm{infer}}(a \mid h_t)}\,f(a)
+   - \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\bigl(\rho_t(a) - C\bigr)_+\,f(a)} \nonumber \\
+  &= \sum_{a} \pi_{\mathrm{train}}(a \mid h_t)\,f(a)
+   - \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\bigl(\rho_t(a) - C\bigr)_+\,f(a)} \nonumber \\
+  &= \Expect[a \sim \pi_{\mathrm{train}}(\cdot \mid h_t)]{f(a)}
+   - \Expect[a \sim \pi_{\mathrm{infer}}(\cdot \mid h_t)]{\bigl(\rho_t(a) - C\bigr)_+\,f(a)}.
+\end{align}
+The threshold $C$ directly governs the bias--variance trade-off: smaller $C$ bounds the estimator variance tightly at the cost of a larger upper-tail bias $\Expect[\pi_{\mathrm{infer}}]{(\rho_t - C)_+ f}$, while $C \to \infty$ recovers exact unbiasedness at the cost of unbounded variance under severe engine mismatch.
+
+\begin{note}[Engine Mismatch vs.\ Policy Lag]
+  Engine mismatch occurs at a single checkpoint due to numerical or architectural differences between $\pi_{\mathrm{infer}}$ and $\pi_{\mathrm{train}}$. Policy lag occurs in asynchronous RL when rollouts are generated by older weights $\theta_{k-\tau}$ while the learner updates $\theta_k$, even if both engines are bit-identical. Systems such as \href{https://proceedings.neurips.cc/paper_files/paper/2025/hash/33c00862bfa29ac72ecf630a41e19352-Abstract-Conference.html}{AReaL} explicitly bound maximum staleness $\tau$ to balance \mbox{throughput against off-policy bias}.
+\end{note}

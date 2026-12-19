@@ -1,0 +1,72 @@
+\chapter{CISPO: Clipping the Weight Rather Than the Update}
+\label{ch:cispo}
+
+\href{https://arxiv.org/html/2506.13585}{MiniMax-M1} introduced Clipped Importance Sampling Policy Optimization (CISPO)---also used in \href{https://huggingface.co/MiniMaxAI/MiniMax-M2.5}{MiniMax-M2.5}---to prevent PPO's clipping mechanism from zeroing out gradients on tokens whose importance ratios cross the trust-region boundary. Rather than widening the clipping interval, CISPO alters the structure of the surrogate so that the importance weight is bounded while the score-function gradient remains active.
+
+\section{Gradient Support and Magnitude: PPO-Clip vs.\ CISPO}
+
+In token-level PPO-clip (with decoupled bounds $\epsilon_{\mathrm{low}}, \epsilon_{\mathrm{high}}$), the per-token surrogate gradient is piecewise zero:
+\begin{equation}
+  \gradtheta L_{i,t}^{\mathrm{CLIP}}(\theta) =
+  \begin{cases}
+    0, & \text{if } (\hat{A}_i > 0 \text{ and } r_{i,t}(\theta) > 1 + \epsilon_{\mathrm{high}}) \text{ or } (\hat{A}_i < 0 \text{ and } r_{i,t}(\theta) < 1 - \epsilon_{\mathrm{low}}), \\
+    r_{i,t}(\theta)\,\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}), & \text{otherwise.}
+  \end{cases}
+\end{equation}
+Whenever a token enters either saturated region, its direct policy gradient vanishes completely. CISPO replaces this zero-gradient flat branch with a stop-gradient clipped importance weight multiplying the log-probability directly:
+
+\begin{definition}{The CISPO Surrogate and Exact Gradient}{cispo}
+  Let $r_{i,t}(\theta) = \frac{\pitheta(y_{i,t} \mid x, y_{i,<t})}{\piold(y_{i,t} \mid x, y_{i,<t})}$ be the token-level importance ratio, $\hat{A}_i$ the advantage, and $\hat{r}_{i,t}(\theta) = \clip\!\bigl(r_{i,t}(\theta),\, 1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}},\, 1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}\bigr)$ the clipped importance weight. Using the stop-gradient operator $\sg{\cdot}$, CISPO maximizes
+  \begin{equation}
+    J_{\mathrm{CISPO}}(\theta)
+    = \Expect{\frac{1}{\sum_i |y_i|} \sum_i \sum_{t=1}^{|y_i|} J_{i,t}^{\mathrm{CISPO}}(\theta)},
+    \qquad
+    J_{i,t}^{\mathrm{CISPO}}(\theta)
+    = \sg{\hat{r}_{i,t}(\theta)}\,\hat{A}_i\,\log \pitheta(y_{i,t} \mid x, y_{i,<t}).
+  \end{equation}
+\end{definition}
+
+\noindent\textbf{Step-by-step gradient derivation.} By definition of the stop-gradient operator, $\sg{\hat{r}_{i,t}(\theta)}$ evaluates to the scalar value $\hat{r}_{i,t}(\theta)$ in the forward pass while satisfying $\gradtheta \sg{\hat{r}_{i,t}(\theta)} = 0$ in the backward pass. Holding $\hat{A}_i$ fixed and applying the product rule to $J_{i,t}^{\mathrm{CISPO}}(\theta)$ yields:
+\begin{align}
+  \gradtheta J_{i,t}^{\mathrm{CISPO}}(\theta)
+  &= \gradtheta \Bigl(\sg{\hat{r}_{i,t}(\theta)}\,\hat{A}_i\,\log \pitheta(y_{i,t} \mid x, y_{i,<t})\Bigr) \nonumber \\
+  &= \Bigl(\underbrace{\gradtheta \sg{\hat{r}_{i,t}(\theta)}}_{= 0}\Bigr)\,\hat{A}_i\,\log \pitheta(y_{i,t} \mid x, y_{i,<t})
+   + \sg{\hat{r}_{i,t}(\theta)}\,\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}) \nonumber \\
+  &= \hat{r}_{i,t}(\theta)\,\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}) \nonumber \\
+  &= \clip\!\bigl(r_{i,t}(\theta),\, 1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}},\, 1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}\bigr)\,\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}).
+\end{align}
+Expanding $\clip$ across the three ratio regions gives the piecewise CISPO gradient:
+\begin{equation}
+  \gradtheta J_{i,t}^{\mathrm{CISPO}}(\theta) =
+  \begin{cases}
+    (1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}})\,\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}), & r_{i,t}(\theta) < 1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}}, \\
+    r_{i,t}(\theta)\,\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}), & 1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}} \le r_{i,t}(\theta) \le 1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}, \\
+    (1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}})\,\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}), & r_{i,t}(\theta) > 1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}.
+  \end{cases}
+\end{equation}
+Comparing the scalar multiplier on $\hat{A}_i\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t})$ across all six combinations of $(\operatorname{sign}(\hat{A}_i), r_{i,t})$ (taking matched thresholds $\epsilon_{\mathrm{low}} = \epsilon_{\mathrm{low}}^{\mathrm{IS}}$ and $\epsilon_{\mathrm{high}} = \epsilon_{\mathrm{high}}^{\mathrm{IS}}$ for direct comparison):
+\begin{center}
+  \begin{tabular}{llcc}
+    \toprule
+    Advantage Sign & Ratio Region & PPO-Clip Multiplier & CISPO Multiplier \\
+    \midrule
+    $\hat{A}_i > 0$ & $r_{i,t} < 1 - \epsilon_{\mathrm{low}}$ & $r_{i,t}$ & $1 - \epsilon_{\mathrm{low}}$ \\
+    $\hat{A}_i > 0$ & $1 - \epsilon_{\mathrm{low}} \le r_{i,t} \le 1 + \epsilon_{\mathrm{high}}$ & $r_{i,t}$ & $r_{i,t}$ \\
+    $\hat{A}_i > 0$ & $r_{i,t} > 1 + \epsilon_{\mathrm{high}}$ & $0$ & $1 + \epsilon_{\mathrm{high}}$ \\
+    \midrule
+    $\hat{A}_i < 0$ & $r_{i,t} < 1 - \epsilon_{\mathrm{low}}$ & $0$ & $1 - \epsilon_{\mathrm{low}}$ \\
+    $\hat{A}_i < 0$ & $1 - \epsilon_{\mathrm{low}} \le r_{i,t} \le 1 + \epsilon_{\mathrm{high}}$ & $r_{i,t}$ & $r_{i,t}$ \\
+    $\hat{A}_i < 0$ & $r_{i,t} > 1 + \epsilon_{\mathrm{high}}$ & $r_{i,t}$ & $1 + \epsilon_{\mathrm{high}}$ \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+This term-by-term comparison highlights two structural differences:
+\begin{itemize}
+  \item \textbf{Gradient support:} Under PPO-clip, tokens in the saturated regimes ($\hat{A}_i > 0, r_{i,t} > 1 + \epsilon_{\mathrm{high}}$ or $\hat{A}_i < 0, r_{i,t} < 1 - \epsilon_{\mathrm{low}}$) receive zero gradient. Under CISPO (with $1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}} > 0$), every token with $\hat{A}_i \neq 0$ retains nonzero gradient support \mbox{across all values of $r_{i,t}(\theta)$}.
+  \item \textbf{Gradient magnitude:} On the saturated regimes, CISPO caps the scalar multiplier at $1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}$ (or $1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}}$) rather than dropping it discontinuously to zero. On the opposite off-bound regimes ($\hat{A}_i > 0, r_{i,t} < 1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}}$ or $\hat{A}_i < 0, r_{i,t} > 1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}$), PPO-clip leaves $r_{i,t}(\theta)$ uncapped, whereas two-sided CISPO constrains the weight to $[1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}}, 1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}]$. In the MiniMax-M1 configuration, only the upper cap $1 + \epsilon_{\mathrm{high}}^{\mathrm{IS}}$ is applied (setting $1 - \epsilon_{\mathrm{low}}^{\mathrm{IS}} = 0$).
+\end{itemize}
+Because $\hat{r}_{i,t}(\theta)$ bounds only the scalar multiplier on $\gradtheta \log \pitheta$ rather than zeroing the update, CISPO does not enforce a hard trust-region stop on individual tokens; repeated gradient steps can continue shifting a token's probability beyond the cap. Note also that CISPO and PPO-clip coincide identically on the first optimizer step ($\theta = \theta_{\mathrm{old}}$, where $r_{i,t} = 1$), so their mathematical differences emerge only on subsequent off-policy updates.
+
+\section{Relationship to Other Clipping Variants}
+
+Placed alongside the preceding chapters, each clipping modification alters a distinct aspect of the surrogate: \textbf{DAPO} widens the upper clipping tolerance $\epsilon_{\mathrm{high}}$, \textbf{GSPO} changes the clipping unit from individual tokens to length-normalized sequences, \textbf{CISPO} bounds the importance weight via stop-gradient without zeroing the gradient, and \textbf{TIS} caps the inference--trainer discrepancy ratio $\pi_{\mathrm{train}} / \pi_{\mathrm{infer}}$ (\cref{ch:gspo}). Each variant is therefore characterized by two choices: which policy pair defines the importance ratio, and whether clipping zeroes or caps the resulting gradient multiplier.

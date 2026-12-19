@@ -1,0 +1,69 @@
+\chapter{Cold-Start Trajectories, RFT, and Error Recovery}
+\label{ch:agentic-coldstart}
+
+On-policy reinforcement learning can amplify successful behaviors only if the initial policy places non-negligible probability mass on winning trajectories. Let $\mathcal{T}^+(x) = \{\Traj : R(\Traj) = 1\}$ denote the set of verified successful trajectories for task $x$, and let $p_\theta(x) = \Prob_{\Traj \sim \pitheta, \mathcal{E}}\!\left(\Traj \in \mathcal{T}^+(x)\right)$ be the policy's pass rate. If $\piold(a_k \mid h_k) = 0$ (or numerically underflows) along every path in $\mathcal{T}^+(x)$, then $p_{\theta_{\mathrm{old}}}(x) = 0$: every rollout in a finite group of size $G$ receives $R(\Traj_i) = 0$, every group-relative advantage vanishes ($\hat{A}_i = 0$), and the empirical policy gradient is identically zero:
+\begin{equation}
+  \piold(\Traj \mid x) = 0 \;\; \forall\, \Traj \in \mathcal{T}^+(x)
+  \;\implies\;
+  R(\Traj_i) = 0 \;\; \forall\, i \in \{1, \dots, G\}
+  \;\implies\;
+  \gradtheta \hat{J}(\theta) = 0.
+\end{equation}
+Cold-start supervised fine-tuning (SFT) and \textbf{rejection sampling fine-tuning (RFT)} resolve this support-coverage barrier by initializing $\pitheta$ so that valid tool formatting, multi-turn syntax, and recovery behaviors lie inside $\supp(\pitheta)$ before RL begins.
+
+\section{The ``Perfect Trajectory'' Trap and Compounding Error}
+
+Standard behavior cloning trains $\pitheta$ exclusively on expert trajectories drawn from a teacher policy $\pi^*$, minimizing the expected negative log-likelihood over the expert's induced history distribution $d_{\pi^*}(h_k)$. However, once $\pitheta$ is deployed interactively, any single-turn deviation—a syntax error, a failed shell command, or an unexpected tool exception—causes the environment to emit an error observation $o_k$ and shifts the history $h_{k+1}$ outside $\supp(d_{\pi^*})$.
+
+Formally, if the student matches the expert with per-turn error probability at most $\varepsilon$ on histories in $\supp(d_{\pi^*})$, the probability of remaining entirely on the expert manifold over $T$ turns decays as $(1 - \varepsilon)^T$. Once the trajectory leaves $\supp(d_{\pi^*})$, clean demonstrations provide no supervision for error diagnosis or backtracking, leading to compounding failure across the remaining horizon (a classic $O(\varepsilon T^2)$ covariate-shift degradation). Preparing an agent for interactive RL therefore requires training data that explicitly cover post-error histories rather than only pristine, single-pass solutions.
+
+\section{Rejection Sampling Fine-Tuning (RFT) as Forward-KL Support Coverage}
+
+\textbf{Rejection Sampling Fine-Tuning (RFT)} constructs cold-start trajectories by sampling multi-turn rollouts from a teacher or base policy $\pi_{\mathrm{base}}$ inside the live environment and retaining all verified successes—including trajectories that recovered from intermediate mistakes. Conditioning $\pi_{\mathrm{base}}$ on terminal success defines the target trajectory distribution
+\begin{equation}
+  q^*(\Traj \mid x)
+  = \frac{P_{\pi_{\mathrm{base}}}(\Traj \mid x)\, \Ind[R(\Traj) = 1]}{p_{\mathrm{base}}(x)},
+  \qquad
+  p_{\mathrm{base}}(x) = \Prob_{\Traj \sim \pi_{\mathrm{base}}, \mathcal{E}}\!\left(R(\Traj) = 1\right).
+\end{equation}
+Minimizing the forward KL divergence from $q^*(\cdot \mid x)$ to the parametric trajectory distribution $P_\theta(\cdot \mid x)$ expands step by step using the POMDP trajectory factorization from \cref{eq:agentic-masked-pg}:
+\begin{align}
+  \KL{q^*(\cdot \mid x)}{P_\theta(\cdot \mid x)}
+  &= \Expect[\Traj \sim q^*(\cdot \mid x)]{\log \frac{q^*(\Traj \mid x)}{P_\theta(\Traj \mid x)}} \nonumber \\
+  &= \Expect[\Traj \sim q^*(\cdot \mid x)]{\log q^*(\Traj \mid x) - \log P_\theta(\Traj \mid x)} \nonumber \\
+  &= \Expect[\Traj \sim q^*(\cdot \mid x)]{\log q^*(\Traj \mid x)}
+     - \Expect[\Traj \sim q^*(\cdot \mid x)]{\log \left(\prod_{k=1}^{T} \pitheta(a_k \mid h_k)\, P_{\mathcal{E}}(o_k \mid h_k, a_k)\right)} \nonumber \\
+  &= \Expect[\Traj \sim q^*(\cdot \mid x)]{\log q^*(\Traj \mid x)}
+     - \Expect[\Traj \sim q^*(\cdot \mid x)]{\sum_{k=1}^{T} \log \pitheta(a_k \mid h_k) + \sum_{k=1}^{T} \log P_{\mathcal{E}}(o_k \mid h_k, a_k)} \nonumber \\
+  &= -\Expect[\Traj \sim q^*(\cdot \mid x)]{\sum_{k=1}^{T} \log \pitheta(a_k \mid h_k)}
+     + \underbrace{\Expect[\Traj \sim q^*(\cdot \mid x)]{\log q^*(\Traj \mid x) - \sum_{k=1}^{T} \log P_{\mathcal{E}}(o_k \mid h_k, a_k)}}_{=\, C \;\text{(independent of }\theta\text{)}} \nonumber \\
+  &= -\Expect[\Traj \sim q^*(\cdot \mid x)]{\sum_{k=1}^{T} \sum_{j=1}^{|a_k|} \log \pitheta(a_{k,j} \mid h_k, a_{k,<j})} + C \nonumber \\
+  &= -\Expect[\Traj \sim q^*(\cdot \mid x)]{\sum_{t=1}^{|\Traj|} m_t \log \pitheta(z_t \mid z_{<t})} + C.
+  \label{eq:rft-forward-kl}
+\end{align}
+Because neither $\log q^*(\Traj \mid x)$ nor $\log P_{\mathcal{E}}(o_k \mid h_k, a_k)$ depends on $\theta$, minimizing $\KL{q^*(\cdot \mid x)}{P_\theta(\cdot \mid x)}$ with respect to $\theta$ is mathematically identical to minimizing the observation-masked negative log-likelihood over verified successes. Three operational principles follow directly from \cref{eq:rft-forward-kl}:
+
+\begin{enumerate}
+  \item \textbf{Sample and verify in the live sandbox:} Draw $G$ rollouts per task from $\pi_{\mathrm{base}}$ in $\mathcal{E}$ and retain trajectories satisfying $R(\Traj) = 1$.
+  \item \textbf{Retain natural error-recovery paths:} Do not prune verified successes that contain early failed tool calls followed by successful self-correction; those intermediate transitions populate $q^*$ with realistic post-error histories $h_k$.
+  \item \textbf{Enforce observation masking ($m_t = 1$):} Compute cross-entropy strictly on agent action tokens so the policy never wastes capacity modeling environment outputs.
+\end{enumerate}
+
+Because forward KL is \emph{mode-covering} (assigning infinite penalty wherever $q^*(\Traj \mid x) > 0$ and $P_\theta(\Traj \mid x) = 0$), RFT specifically expands $\supp(\pitheta)$ across diverse winning paths and recovery states, providing the non-zero pass rate $p_\theta(x) > 0$ needed to \mbox{bootstrap downstream RL}.
+
+\section{Preventing Entropy Collapse Before RL}
+
+Although cold-start SFT/RFT is necessary to establish support coverage, over-training on a narrow demonstration set collapses policy entropy $\Entropy\!\left(\pitheta(\cdot \mid h_k)\right) \to 0$ onto a single deterministic trajectory per task. In group-relative RL, an over-sharpened policy reduces the probability of drawing mixed-outcome rollout groups ($0 < \sum_{i=1}^G R_i < G$), driving group reward variance toward zero and extinguishing the contrastive gradient signal. Two structural considerations govern the cold-start-to-RL transition:
+
+\begin{itemize}
+  \item \textbf{Support coverage vs.\ behavioral diversity:} Effective cold-start initialization must balance raising $p_\theta(x) > 0$ against preserving multi-turn action diversity across distinct solution paths. Surface-level per-token entropy does not by itself guarantee strategic diversity when probability mass concentrates on lexical paraphrases of a single action sequence.
+  \item \textbf{Intermediate-state initialization for zero-pass tasks:} When $p_\theta(x)$ lies below the finite-group sampling threshold $1/G$, initializing training rollouts from valid intermediate states along a task shifts the effective initial state distribution $d_0$ closer to the goal, raising conditional pass probability into the learnable regime $0 < p_\theta < 1$.
+\end{itemize}
+
+\section{Agentic On-Policy Distillation (OPD)}
+
+When a stronger teacher policy $\pi_{\mathrm{teach}}$ is available, \textbf{Agentic On-Policy Distillation (OPD)} avoids off-policy covariate shift by rolling out the student $\pitheta$ directly inside $\mathcal{E}$ and scoring only the student's own action tokens ($m_t = 1$) along the realized histories $z_{<t}$. Using the reverse-KL token-level advantage signal from \cref{eq:opd-adv,alg:opd},
+\begin{equation}
+  \hat{A}_t^{\mathrm{OPD}} = \log \pi_{\mathrm{teach}}(z_t \mid z_{<t}) - \log \piold(z_t \mid z_{<t}),
+\end{equation}
+and substituting $\hat{A}_t^{\mathrm{OPD}}$ into the observation-masked policy gradient (\cref{eq:agentic-masked-pg}) yields a dense, per-token update evaluated strictly on the student's visited histories, including post-error states. Because $\hat{A}_t^{\mathrm{OPD}}$ compares the two policies pointwise on the same prefix $z_{<t}$, unbiased reverse-KL alignment requires both $\pitheta$ and $\pi_{\mathrm{teach}}$ to condition on the identical observation stream and tool schema.

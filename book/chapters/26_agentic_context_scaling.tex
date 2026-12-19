@@ -1,0 +1,79 @@
+\chapter{Context Management, Memory Folding, and Test-Time Scaling}
+
+Over long multi-turn horizons, an agent faces two resource-allocation problems that operate orthogonal to the policy gradient estimator: deciding which historical observations to retain inside its finite context window, and deciding how to partition a fixed inference compute budget between deeper sequential interaction and parallel independent attempts.
+
+\section{Context Rot and Selective Information Gathering}
+
+Accumulating raw file dumps, lengthy stack traces, and verbose web pages consumes context budget rapidly and degrades effective conditioning even before the hard context limit is reached—a phenomenon commonly termed \textbf{context rot}. Controlling context growth operates at two levels:
+\begin{enumerate}
+  \item \textbf{Harness-level filtering:} Truncate oversized tool outputs while retaining pointers to full logs, return minimal diffs instead of complete files, or summarize superseded tool responses.
+  \item \textbf{Policy-level selectivity:} Training under realistic turn and context budgets incentivizes the policy to issue targeted queries—reading specific line ranges or running focused unit tests rather than dumping entire directories—and to calibrate \textbf{tool use versus internal reasoning}, invoking external checks when information is missing from $h_k$ and reasoning internally when the context is already sufficient.
+\end{enumerate}
+
+\section{Memory Folding and Sub-Agent Delegation}
+
+Naively dropping the oldest turns preserves context capacity at the risk of discarding an early constraint or error trace needed dozens of turns later. Two structured alternatives allow the agent to compress history dynamically:
+
+\begin{itemize}
+  \item \textbf{Learned Memory Folding (Context Compaction):} Expose a dedicated compaction operator $\mathcal{C}: h_k \mapsto \tilde{h}_k$ (e.g., via a \texttt{<fold\_memory>} or \texttt{<summarize\_state>} action) that maps a raw history $h_k$ of length $L_k$ to a compressed state summary $\tilde{h}_k$ of length $\tilde{L}_k \ll L_k$. In the POMDP framework of \cref{def:agentic-pomdp}, compaction reduces transformer attention cost from $O(L_k^2)$ to $O(\tilde{L}_k^2)$, and is decision-theoretically lossless whenever $\tilde{h}_k$ preserves the Bayesian belief state over \mbox{task-relevant latent states}:
+  \begin{equation}
+    \KL{P_{\mathcal{E}}\!\left(s_k^{\mathrm{env}} \given h_k\right)}{P_{\mathcal{E}}\!\left(s_k^{\mathrm{env}} \given \tilde{h}_k\right)} \approx 0
+    \quad \implies \quad
+    V^*(h_k) - V^*(\tilde{h}_k) \approx 0.
+  \end{equation}
+
+  \item \textbf{Sub-Agent Delegation:} Delegate a bounded subtask (such as locating a symbol across a large codebase or summarizing a set of web documents) to an isolated worker trajectory whose intermediate tool calls remain outside the parent's context, returning only a concise result to the parent history. Delegation trades parent context length against the total compute spent by workers and introduces the same sufficiency constraint: the returned summary must preserve the evidence required for the parent's downstream decisions.
+\end{itemize}
+
+\section{Two-Axis Agentic Test-Time Scaling}
+
+Given a fixed total inference compute budget $B_{\mathrm{tot}}$ (measured in total tokens or tool calls), test-time execution can be partitioned across two axes: running $K$ independent parallel trajectories, each allocated sequential depth budget $D$, subject to
+\begin{equation}
+  K \cdot D = B_{\mathrm{tot}}.
+\end{equation}
+Let $p(D) \in [0, 1)$ denote the single-trajectory success probability as a function of the per-attempt depth budget $D$. Under an exact verifier that identifies any passing trajectory (pass@$K$), each independent attempt fails with probability $1 - p(D)$, so all $K$ attempts fail simultaneously with probability $\bigl(1 - p(D)\bigr)^K$. Taking the complement yields the overall success probability:
+\begin{equation}
+  P_{\mathrm{pass}}(K, D) = 1 - \bigl(1 - p(D)\bigr)^K.
+\end{equation}
+Rearranging to isolate the failure probability, taking natural logarithms, and substituting the budget constraint $K = B_{\mathrm{tot}} / D$ gives
+\begin{align}
+  1 - P_{\mathrm{pass}}(K, D)
+  &= \bigl(1 - p(D)\bigr)^K \nonumber \\
+  \log\!\bigl(1 - P_{\mathrm{pass}}(K, D)\bigr)
+  &= K \log\!\bigl(1 - p(D)\bigr) \nonumber \\
+  &= B_{\mathrm{tot}}\,\frac{\log\!\bigl(1 - p(D)\bigr)}{D}.
+\end{align}
+Exponentiating both sides recovers the closed-form scaling law in terms of $D$ alone:
+\begin{equation}
+  P_{\mathrm{pass}}(K, D)
+  = 1 - \exp\!\left(B_{\mathrm{tot}}\,\frac{\log\!\bigl(1 - p(D)\bigr)}{D}\right).
+  \label{eq:two-axis-scaling}
+\end{equation}
+
+Because $P_{\mathrm{pass}}(K, D)$ is strictly decreasing in $\log\bigl(1 - P_{\mathrm{pass}}(K, D)\bigr)$ and $B_{\mathrm{tot}} > 0$ is fixed, maximizing $P_{\mathrm{pass}}(K, D)$ over $D$ is equivalent to maximizing the \textbf{effective success hazard per unit compute},
+\begin{equation}
+  h(D) \coloneqq \frac{-\log\!\bigl(1 - p(D)\bigr)}{D},
+  \qquad
+  D^* = \argmax_{D \in [D_{\min}, B_{\mathrm{tot}}]} \; h(D)
+  \;\approx\; \argmax_{D} \; \frac{p(D)}{D}
+  \quad (\text{for small } p(D)),
+  \label{eq:optimal-depth}
+\end{equation}
+where the small-$p$ approximation follows from the first-order Taylor expansion $-\log(1 - p) = p + O(p^2)$. Assuming $p(D)$ is differentiable, applying the quotient rule and chain rule to $h(D)$ step by step yields
+\begin{align}
+  h'(D)
+  &= \frac{d}{dD}\!\left(\frac{-\log\!\bigl(1 - p(D)\bigr)}{D}\right) \nonumber \\
+  &= \frac{D \cdot \frac{d}{dD}\!\Bigl(-\log\!\bigl(1 - p(D)\bigr)\Bigr) - \Bigl(-\log\!\bigl(1 - p(D)\bigr)\Bigr)\cdot 1}{D^2} \nonumber \\
+  &= \frac{D \cdot \frac{p'(D)}{1 - p(D)} + \log\!\bigl(1 - p(D)\bigr)}{D^2}.
+\end{align}
+Setting $h'(D^*) = 0$ produces the exact first-order optimality condition for the interior optimal per-attempt depth $D^*$:
+\begin{equation}
+  \frac{D^*\, p'(D^*)}{1 - p(D^*)} = -\log\!\bigl(1 - p(D^*)\bigr).
+\end{equation}
+The sign of $h'(D)$ directly separates the two test-time scaling regimes:
+\begin{itemize}
+  \item \textbf{Depth-limited regime ($h'(D) > 0$, i.e., $\frac{D\, p'(D)}{1 - p(D)} > -\log(1 - p(D))$):} When a task requires a minimum sequence of diagnostic and edit turns before any solution is reachable, $p(D)$ increases super-linearly over small $D$, so investing additional compute into deeper single trajectories ($D \uparrow$) strictly dominates parallel sampling.
+  \item \textbf{Breadth-limited regime ($h'(D) < 0$, i.e., $\frac{D\, p'(D)}{1 - p(D)} < -\log(1 - p(D))$):} Once $p(D)$ enters diminishing returns—where an agent stuck in a local loop gains little marginal success probability per extra turn—splitting the remaining budget into $K = B_{\mathrm{tot}} / D^*$ independent attempts strictly dominates deeper sequential rollouts while also reducing wall-clock \mbox{latency through parallelism}.
+\end{itemize}
+
+When no exact verifier is available at test time, a selector or reranker must choose a final submission among the $K$ candidates. Letting $\eta(K) \in [0, 1]$ denote the conditional probability that the selector picks a valid candidate given that at least one exists, the realized success rate is $\eta(K)\, P_{\mathrm{pass}}(K, D)$. Parallel scaling then remains productive only as long as the marginal growth in $P_{\mathrm{pass}}(K, D)$ outpaces any degradation in selection accuracy $\eta(K)$.

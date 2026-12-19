@@ -1,0 +1,197 @@
+\chapter{Post-Training Systems: Rollout Engines, Async RL, and Sandboxes}
+\label{ch:rl-systems}
+
+In large-scale LLM reinforcement learning, wall-clock training efficiency is jointly determined by autoregressive rollout generation, environment or verifier execution, forward log-probability evaluation, and distributed gradient updates. Because these stages exhibit sharply different arithmetic intensities, memory footprints, and communication patterns, modern post-training frameworks combine specialized inference engines, multi-dimensional training parallelism, weight-synchronization protocols, and isolated execution sandboxes into a unified distributed loop.
+
+\section{Anatomy of the LLM RL Training Step and Hardware Bottlenecks}
+
+Each RL iteration executes four distinct stages (illustrated in \cref{fig:rl-systems-loop}):
+\begin{enumerate}
+  \item \textbf{Rollout generation:} An inference engine samples trajectories $\Traj_i \sim \pi_{\theta_{k-\tau}}^{\mathrm{infer}}(\cdot \mid x_i)$ autoregressively, optionally interleaving external tool or sandbox calls.
+  \item \textbf{Reward and verifier execution:} Deterministic verifiers (unit tests, symbolic graders), sandbox environments, or reward-model servers score each completed trajectory to produce $R(\Traj_i)$.
+  \item \textbf{Reference, critic, and actor log-probability forward passes:} Full-sequence forward passes compute $\log \piref(y_t \mid h_t)$, $\log \pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid h_t)$, and (when a critic is used) value estimates $V_\phi(h_t)$, followed by advantage estimation $\hat{A}_{i,t}$.
+  \item \textbf{Actor and critic backward + optimizer update:} The training engine computes clipped policy-gradient and value losses over action tokens, runs backpropagation, synchronizes gradients across ranks, updates $\theta_k \to \theta_{k+1}$ via AdamW, and synchronizes updated weights back to the rollout engine.
+\end{enumerate}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.65cm and 0.75cm,
+    stage/.style={
+      rectangle, rounded corners=3pt, draw=rlNavy!80, fill=rlBgNavy,
+      thick, align=center, font=\sffamily\footnotesize,
+      minimum width=2.9cm, minimum height=1.25cm, inner sep=5pt
+    },
+    env/.style={
+      rectangle, rounded corners=3pt, draw=rlTeal!85, fill=rlBgTeal,
+      thick, align=center, font=\sffamily\footnotesize,
+      minimum width=2.9cm, minimum height=1.25cm, inner sep=5pt
+    },
+    train/.style={
+      rectangle, rounded corners=3pt, draw=rlIndigo!80, fill=rlBgIndigo,
+      thick, align=center, font=\sffamily\footnotesize,
+      minimum width=2.9cm, minimum height=1.25cm, inner sep=5pt
+    },
+    arrow/.style={-{Stealth[length=5pt]}, thick, rlSlate},
+    syncarrow/.style={-{Stealth[length=5pt]}, thick, dashed, rlAmber!90!black}
+  ]
+    \node[stage] (rollout) {\textbf{1. Rollout Engine}\\vLLM / SGLang\\{\scriptsize Decode (HBM-BW bound)}};
+    \node[env, right=of rollout] (verifier) {\textbf{2. Env / Verifiers}\\Sandboxes \& RMs\\{\scriptsize CPU / I/O / RPC}};
+    \node[train, right=of verifier] (logprob) {\textbf{3. Log-Prob Fwd}\\Actor, Ref, Critic\\{\scriptsize Prefill (Compute bound)}};
+    \node[train, right=of logprob] (update) {\textbf{4. Training Update}\\FSDP / Megatron\\{\scriptsize Fwd+Bwd+AdamW}};
+
+    \draw[arrow] (rollout) -- node[above, font=\sffamily\scriptsize, rlSlate]{$\Traj_i$} (verifier);
+    \draw[arrow] (verifier) -- node[above, font=\sffamily\scriptsize, rlSlate]{$R(\Traj_i)$} (logprob);
+    \draw[arrow] (logprob) -- node[above, font=\sffamily\scriptsize, rlSlate]{$\hat{A}_{i,t}$} (update);
+
+    \draw[syncarrow] (update.south) -- ++(0,-0.65) -| node[pos=0.25, below, font=\sffamily\scriptsize, rlAmber!90!black]{Weight sync / resharding ($\theta_{k+1} \to$ inference shards; NCCL / RDMA)} (rollout.south);
+    \draw[arrow, <->, rlTeal!85] (rollout.north) -- ++(0,0.42) -| node[pos=0.25, above, font=\sffamily\scriptsize, rlTeal!85]{Multi-turn tool calls \& observations (async multiplexed)} (verifier.north);
+  \end{tikzpicture}
+  \caption{End-to-end LLM RL systems loop illustrating the four pipeline stages, hardware bottlenecks, multi-turn sandbox interaction, and parameter synchronization.}
+  \label{fig:rl-systems-loop}
+\end{figure}
+
+\subsection{Hardware Asymmetry: Decode vs.\ Prefill and Training}
+
+Autoregressive decoding and full-sequence training stress opposite hardware limits:
+\begin{itemize}
+  \item \textbf{Autoregressive decode (memory-bandwidth bound):} Generating one token per sequence requires streaming the entire model's weights and the accumulated KV cache from GPU HBM into SRAM for a small matrix--vector product (GEMV). Its arithmetic intensity (FLOPs per byte transferred) scales roughly linearly with the active batch size $B$, remaining well below modern GPU compute-to-bandwidth ridge points until $B$ reaches hundreds of concurrent sequences.
+  \item \textbf{Prefill and training (compute- and memory-capacity bound):} Evaluating $\log \pi$ or computing backward passes processes all $S$ tokens of a sequence simultaneously via large matrix--matrix multiplications (GEMMs), achieving high tensor-core utilization while consuming large HBM capacity for weights, gradients, optimizer moments, and intermediate activations.
+\end{itemize}
+
+\subsection{Quantitative Memory Footprints}
+
+Two closed-form memory budgets govern capacity planning across rollout and training:
+\begin{enumerate}
+  \item \textbf{Inference KV-cache footprint.} For a transformer with $n_{\mathrm{layers}}$ layers, $n_{\mathrm{kv}}$ key--value heads (under GQA/MQA), per-head dimension $d_{\mathrm{head}}$, sequence length $S$, batch size $B$, and storage precision $b_{\mathrm{dtype}}$ bytes per element ($2$ for BF16/FP16, $1$ for FP8), storing both key and value tensors across all layers requires
+  \begin{equation}
+    M_{\mathrm{KV}} = 2\,n_{\mathrm{layers}}\,n_{\mathrm{kv}}\,d_{\mathrm{head}}\,S\,B\,b_{\mathrm{dtype}} \quad \text{bytes}.
+    \label{eq:kv-cache-mem}
+  \end{equation}
+  Because $M_{\mathrm{KV}}$ grows linearly with both $S$ and $B$, long chain-of-thought rollouts ($S \sim 16\text{k}$--$64\text{k}$) sharply cap the maximum concurrent decode batch size $B$ on a fixed GPU memory budget.
+
+  \item \textbf{Mixed-precision training footprint.} For a policy with $\Phi$ parameters trained with mixed-precision AdamW (BF16 parameters and gradients, plus FP32 master weights, first moments $m$, and second moments $v$), the unsharded static memory plus activation memory $M_{\mathrm{act}}$ is
+  \begin{equation}
+    M_{\mathrm{train}}
+    = \underbrace{2\Phi}_{\text{BF16 params}}
+    + \underbrace{2\Phi}_{\text{BF16 grads}}
+    + \underbrace{4\Phi}_{\text{FP32 master}}
+    + \underbrace{4\Phi}_{\text{FP32 } m}
+    + \underbrace{4\Phi}_{\text{FP32 } v}
+    + M_{\mathrm{act}}
+    = 16\Phi + M_{\mathrm{act}} \quad \text{bytes}.
+    \label{eq:train-mem}
+  \end{equation}
+  Sharding across $N_{\mathrm{DP}}$ data-parallel ranks reduces the static term to $4\Phi + \frac{12\Phi}{N_{\mathrm{DP}}}$ under ZeRO-1 (optimizer states), $2\Phi + \frac{14\Phi}{N_{\mathrm{DP}}}$ under ZeRO-2 (optimizer + gradients), and $\frac{16\Phi}{N_{\mathrm{DP}}}$ under ZeRO-3 / FSDP (optimizer + gradients + parameters).
+\end{enumerate}
+
+\section{Rollout Inference Engines (vLLM and SGLang)}
+
+Rollout generation typically accounts for $60\%$--$85\%$ of RL wall-clock time. High-throughput inference engines such as vLLM and SGLang rely on four core mechanisms to maximize decode concurrency:
+\begin{itemize}
+  \item \textbf{Continuous batching:} Rather than waiting for every sequence in a static batch to reach EOS, iteration-level scheduling admits new prompts into the running batch on the exact decode step that a finished sequence releases its slot.
+  \item \textbf{PagedAttention:} Logical KV positions for each sequence are partitioned into fixed-size blocks (e.g., 16 tokens) mapped via a block table to non-contiguous physical HBM pages. This eliminates pre-allocation fragmentation and allows parallel rollouts to share identical physical KV blocks via copy-on-write until they diverge.
+  \item \textbf{RadixAttention and prefix caching:} SGLang organizes cached KV blocks in a radix tree indexed by token prefixes. In group-relative RL (GRPO), all $G$ completions for prompt $x$ share the prompt prefix; prefix caching computes prompt prefill once and reuses its KV blocks across all $G$ decodes. The same mechanism amortizes shared system prompts, multi-turn conversation histories, and common branching prefixes in Tree-GRPO.
+  \item \textbf{Chunked prefill:} Long prompt prefills are split into fixed-size token chunks interleaved with ongoing decode steps, preventing long prefill bursts from stalling decode batches and saturating tensor cores more evenly.
+\end{itemize}
+
+\noindent\textbf{Synchronous long-tail straggler effect.} In synchronous RL, a rollout barrier waits for all $B$ trajectories in a batch to complete before handing them to the learner. Because completion lengths $|y_1|, \dots, |y_B|$ exhibit heavy right tails in reasoning and agentic tasks, total rollout latency is governed by the maximum length rather than the mean:
+\begin{equation}
+  T_{\mathrm{rollout}} \propto \max_{1 \le i \le B} |y_i|
+  \;\gg\;
+  \frac{1}{B}\sum_{i=1}^{B} |y_i|.
+\end{equation}
+Once shorter trajectories finish, active batch size collapses toward $1$, pushing decode deep into the low-utilization memory-bandwidth regime while most GPUs idle waiting on a handful of stragglers.
+
+\section{Training Engines and Multi-Dimensional Parallelism}
+
+During the log-probability and backward stages, training engines (FSDP, Megatron-LM, DeepSpeed) combine five orthogonal parallelism dimensions with sequence-level memory optimizations:
+\begin{itemize}
+  \item \textbf{Data Parallelism (DP) and ZeRO / FSDP:} Replicates computation across $N_{\mathrm{DP}}$ microbatches while sharding optimizer states, gradients, and parameters (ZeRO-3 / FSDP). Each layer issues an \texttt{AllGather} to materialize full parameters just before forward/backward and a \texttt{ReduceScatter} to synchronize and re-shard gradients afterward.
+  \item \textbf{Tensor Parallelism (TP):} Splits individual linear layers column-wise and row-wise across $N_{\mathrm{TP}}$ GPUs connected by high-bandwidth intra-node NVLink, requiring intra-layer \texttt{AllReduce} (or \texttt{ReduceScatter}+\texttt{AllGather} when paired with Sequence Parallelism on LayerNorm/dropout).
+  \item \textbf{Pipeline Parallelism (PP):} Partitions transformer layers into $N_{\mathrm{PP}}$ stages across nodes and streams $M_{\mathrm{mb}}$ microbatches using 1F1B or interleaved schedules, incurring a pipeline bubble fraction of $\frac{N_{\mathrm{PP}} - 1}{N_{\mathrm{PP}} - 1 + M_{\mathrm{mb}}}$.
+  \item \textbf{Context Parallelism (CP / Ring Attention):} Shards the sequence dimension across $N_{\mathrm{CP}}$ GPUs so each rank holds $S / N_{\mathrm{CP}}$ tokens and circulates K/V blocks around a ring overlapped with FlashAttention compute. CP is essential when long CoT or multi-turn agentic trajectories exceed single-GPU activation memory.
+  \item \textbf{Expert Parallelism (EP):} For Mixture-of-Experts (MoE) models, assigns subsets of experts to distinct ranks and dispatches tokens across ranks via \texttt{All-to-All} collectives.
+  \item \textbf{Sequence packing and activation checkpointing:} Variable-length trajectories are concatenated into fixed-length packed tensors with block-diagonal causal attention masks (eliminating padding FLOPs), while activation checkpointing discards intermediate layer activations during forward and recomputes them during backward to trade roughly one extra forward pass of compute for a dramatic reduction in $M_{\mathrm{act}}$.
+\end{itemize}
+
+\section{Colocated vs.\ Disaggregated Architectures and Weight Synchronization}
+
+Rollout and training can share a GPU pool or run on separate pools (\cref{tab:rl-systems}).
+
+\begin{table}[htbp]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{@{}p{2.5cm}p{4.3cm}p{4.1cm}p{3.7cm}@{}}
+    \toprule
+    \textbf{Architecture} & \textbf{Resource Allocation} & \textbf{Primary Advantage} & \textbf{Primary Bottleneck} \\
+    \midrule
+    \textbf{Colocated} & Unified GPU pool time-multiplexes rollout and training & Reuses the same devices across phases & Weight resharding, CPU offload latency, and long-tail stragglers \\
+    \textbf{Disaggregated} & Dedicated rollout pool ($N_{\mathrm{roll}}$) and learner pool ($N_{\mathrm{learn}}$) & Can overlap generation with learner updates & Weight broadcast, queue tuning, and possible policy lag \\
+    \bottomrule
+  \end{tabular}
+  \caption{Colocated vs.\ disaggregated distributed RL architectures in modern LLM post-training.}
+  \label{tab:rl-systems}
+\end{table}
+
+\subsection{Colocated Execution and Weight Resharding}
+
+In colocated systems such as veRL's HybridEngine, all GPUs first act as rollout workers and then switch roles to become training workers. Because a single GPU cannot simultaneously hold FP32 optimizer states ($12\Phi / N_{\mathrm{DP}}$) and a large inference KV cache ($M_{\mathrm{KV}}$), colocated engines rely on:
+\begin{enumerate}
+  \item \textbf{CPU offloading and KV-cache sleep/wake:} Before rollout begins, FP32 optimizer states and gradients are offloaded to host RAM; after rollout completes, the inference engine releases its KV-cache memory pool (``sleep'') so training \mbox{activations can reclaim HBM}.
+  \item \textbf{Weight resharding:} Training typically uses a 3D--5D layout (e.g., FSDP + TP + PP), whereas inference engines use pure TP (or TP + EP) with fused QKV/MLP projections. Switching from training to rollout requires gathering sharded training parameters via collective \texttt{AllGather} or peer-to-peer transfers, repacking them into the inference engine's TP layout in-place, and freeing temporary buffers without materializing a redundant full-model copy.
+\end{enumerate}
+
+\subsection{Disaggregated and Asynchronous RL}
+
+Disaggregated frameworks (such as OpenRLHF and AReaL) partition the cluster into $N_{\mathrm{roll}}$ rollout GPUs and $N_{\mathrm{learn}}$ learner GPUs connected by an asynchronous trajectory queue:
+\begin{itemize}
+  \item \textbf{Weight broadcast:} After each optimizer step (or every $K$ steps), the learner broadcasts updated weights $\theta_{k+1}$ to the \mbox{rollout pool over NCCL/RDMA}.
+  \item \textbf{Bounded staleness and in-flight updates:} Rollout workers continuously emit trajectories tagged with their generating checkpoint version $k - \tau$, and the learner discards or blocks trajectories exceeding a staleness cap $\tau \le \tau_{\max}$. To prevent long-tail trajectories from violating $\tau_{\max}$, \emph{in-flight weight updates} (partial rollouts) pause active generations during a weight sync, swap in $\theta_{k+1}$, and resume decoding the remaining tokens.
+  \item \textbf{Throughput balance:} Optimal utilization requires sizing the pools so rollout token production matches learner token consumption, $R_{\mathrm{gen}}(N_{\mathrm{roll}}) \approx R_{\mathrm{train}}(N_{\mathrm{learn}})$; if $R_{\mathrm{gen}} \ll R_{\mathrm{train}}$ the learner starves, whereas if $R_{\mathrm{gen}} \gg R_{\mathrm{train}}$ queued trajectories \mbox{accumulate staleness $\tau$}.
+\end{itemize}
+
+\section{Mathematical Factorization of Off-Policy Staleness and Engine Mismatch}
+
+In asynchronous or decoupled RL, rollout workers generate token $y_t$ from state $s_t$ using a lagged checkpoint $\theta_{k-\tau}$ ($\tau \ge 0$ optimizer steps behind the learner's current parameters $\theta_k$) under the inference engine $\pi^{\mathrm{infer}}$, whereas the learner evaluates probabilities under the training engine $\pi^{\mathrm{train}}$.
+
+\noindent\textbf{Step-by-step derivation.} Start from the true importance ratio $\rho_t$ between the current learner policy and the behavior distribution that actually sampled $y_t$. Multiplying and dividing by the training engine's probability evaluated at the generating checkpoint $\theta_{k-\tau}$ (assuming $\pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid s_t) > 0$) yields an exact factorization:
+\begin{align}
+  \rho_t
+  = \frac{\pi_{\theta_k}^{\mathrm{train}}(y_t \mid s_t)}{\pi_{\theta_{k-\tau}}^{\mathrm{infer}}(y_t \mid s_t)}
+  &= \frac{\pi_{\theta_k}^{\mathrm{train}}(y_t \mid s_t)}{\pi_{\theta_{k-\tau}}^{\mathrm{infer}}(y_t \mid s_t)}
+     \cdot
+     \frac{\pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid s_t)}{\pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid s_t)} \nonumber \\
+  &= \underbrace{\frac{\pi_{\theta_k}^{\mathrm{train}}(y_t \mid s_t)}{\pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid s_t)}}_{\text{policy lag (staleness }\tau\text{)}}
+     \cdot
+     \underbrace{\frac{\pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid s_t)}{\pi_{\theta_{k-\tau}}^{\mathrm{infer}}(y_t \mid s_t)}}_{\text{engine mismatch at }\theta_{k-\tau}}.
+  \label{eq:staleness-mismatch}
+\end{align}
+Equivalently, in log-probability space, the two discrepancies separate additively:
+\begin{equation}
+  \log \rho_t
+  = \Bigl[\log \pi_{\theta_k}^{\mathrm{train}}(y_t \mid s_t) - \log \pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid s_t)\Bigr]
+  + \Bigl[\log \pi_{\theta_{k-\tau}}^{\mathrm{train}}(y_t \mid s_t) - \log \pi_{\theta_{k-\tau}}^{\mathrm{infer}}(y_t \mid s_t)\Bigr].
+\end{equation}
+When $\tau = 0$ (strictly synchronous colocated RL), the first bracket vanishes identically, yet the second bracket---engine mismatch---remains nonzero in practice (\cref{ch:gspo}).
+
+\subsection{Systems Mechanisms Behind $\tau = 0$ Engine Mismatch}
+
+Even at identical weights $\theta_{k-\tau}$, $\pi^{\mathrm{train}}$ and $\pi^{\mathrm{infer}}$ can diverge for four concrete systems reasons:
+\begin{enumerate}
+  \item \textbf{Floating-point non-associativity across kernels:} FlashAttention (training) and PagedAttention (inference) accumulate softmax and matrix-multiply reductions in different orders and tile sizes; in BF16, these rounding differences compound across layers into measurable logit shifts.
+  \item \textbf{Rollout quantization:} Serving rollouts with FP8 or INT8 quantized weights or KV caches accelerates decode bandwidth while introducing systematic logit error relative to BF16/FP32 training passes.
+  \item \textbf{MoE routing sensitivity to batch composition:} In sparse MoE models, tiny numerical perturbations near router tie-breaks---or differences in expert capacity factors between decode batches and packed training batches---can flip top-$k$ expert assignments, causing discontinuous log-probability jumps.
+  \item \textbf{Sampling-time truncation:} Applying top-$p$ (nucleus) or top-$k$ truncation during decoding renormalizes the sampling distribution over a restricted token subset, creating a mismatch against raw full-vocabulary softmax log-probabilities unless the exact truncated behavior log-probabilities are recorded.
+\end{enumerate}
+
+\section{Agentic Sandbox and Verifier Infrastructure}
+
+Multi-turn coding, terminal, and tool-use RL extends the systems loop beyond GPUs into a distributed environment tier:
+\begin{itemize}
+  \item \textbf{Isolated execution pools:} Untrusted model-generated code and shell commands execute inside hardened Linux containers or Firecracker-style microVMs enforcing strict CPU, RAM, filesystem, network, and wall-clock timeout quotas so a runaway command cannot destabilize host nodes.
+  \item \textbf{Copy-on-write (CoW) filesystem snapshots:} Tree-structured RL methods such as Tree-GRPO and VinePPO branch multiple rollouts from shared intermediate states. Backing sandboxes with CoW filesystems (e.g., overlayfs or ZFS snapshots) forks repository and container state in milliseconds without duplicating gigabytes of disk state per branch.
+  \item \textbf{Asynchronous tool-call multiplexing:} Environment calls (compiling code, running test suites, querying APIs) can block for seconds on CPU or network I/O. Rather than holding GPU decode slots idle during tool execution, the rollout orchestrator releases the sequence's active decode slot (keeping or offloading its KV prefix in the radix cache) and multiplexes other ready trajectories onto the GPU until the tool response returns.
+  \item \textbf{Decoupled verifier and reward-model pools:} Deterministic verifiers (CPU-bound test runners and symbolic math checkers) and learned reward models or generative judges (GPU-bound inference replicas) run as independent microservice pools behind asynchronous queues, scaling horizontally according to verification latency without blocking \mbox{rollout workers or learners}.
+\end{itemize}

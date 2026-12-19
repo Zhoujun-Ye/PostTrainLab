@@ -1,0 +1,153 @@
+\chapter{Group Relative Policy Optimization (GRPO)}
+\label{ch:grpo}
+
+\href{https://arxiv.org/html/2402.03300#S4.SS1}{Group Relative Policy Optimization (GRPO)} eliminates the learned value model of PPO by estimating a prompt-specific baseline directly from a group of completions sampled for the same prompt. This removes critic memory and training overhead, at the cost of generating multiple rollouts per prompt and assigning a single sequence-level advantage uniformly across all tokens of a completion.
+
+\section{Group-Relative Advantages and Normalization Geometry}
+
+For each prompt $x \sim \Buffer$, GRPO samples a group of $G$ independent completions $\{y_1, \dots, y_G\} \sim \piold(\cdot \mid x)$ and evaluates their scalar outcome rewards $R_i = R(x, y_i)$. Defining the empirical group mean $\bar{R} = \frac{1}{G}\sum_{j=1}^G R_j$ and population standard deviation $\hat{\sigma} = \sqrt{\frac{1}{G}\sum_{j=1}^G (R_j - \bar{R})^2}$, GRPO standardizes each reward within its group and broadcasts the resulting scalar advantage to every token position $t$ of $y_i$:
+\begin{equation}
+  \hat{A}_{i,t} = \hat{A}_i = \frac{R_i - \bar{R}}{\hat{\sigma} + \delta},
+\end{equation}
+where $\delta > 0$ prevents division by zero when all rewards in the group coincide.
+
+\subsection{Exact Form Under Binary Rewards and Difficulty-Weighting Bias}
+
+When the verifier returns binary outcomes $R_i \in \{0, 1\}$, let $k = \sum_{j=1}^G R_j \in \{0, 1, \dots, G\}$ be the number of passing completions in the group. Then the empirical group mean is the empirical pass rate $\bar{R} = \frac{1}{G}\sum_{j=1}^G R_j = \frac{k}{G} = \hat{p}$. Splitting the empirical variance sum into the $k$ passing completions ($R_j = 1$) and the $G - k$ failing completions ($R_j = 0$) gives:
+\begin{align}
+  \hat{\sigma}^2
+  &= \frac{1}{G}\sum_{j=1}^G (R_j - \hat{p})^2 \nonumber \\
+  &= \frac{1}{G}\Bigl(k(1 - \hat{p})^2 + (G - k)(0 - \hat{p})^2\Bigr) \nonumber \\
+  &= \frac{k}{G}(1 - \hat{p})^2 + \left(1 - \frac{k}{G}\right)\hat{p}^2 \nonumber \\
+  &= \hat{p}(1 - \hat{p})^2 + (1 - \hat{p})\hat{p}^2 \nonumber \\
+  &= \hat{p}(1 - \hat{p})\bigl((1 - \hat{p}) + \hat{p}\bigr) \nonumber \\
+  &= \hat{p}(1 - \hat{p}),
+\end{align}
+so $\hat{\sigma} = \sqrt{\hat{p}(1 - \hat{p})}$. Whenever $\hat{p} \in \{0, 1\}$, every numerator $R_i - \hat{p}$ vanishes identically, so the group produces zero outcome gradient regardless of $\delta$ (though any reference KL term remains active). For a mixed group ($0 < \hat{p} < 1$) with negligible $\delta$, substituting $\bar{R} = \hat{p}$ and $\hat{\sigma} = \sqrt{\hat{p}(1 - \hat{p})}$ yields:
+\begin{align}
+  R_i = 1:\quad \hat{A}_i
+  &= \frac{1 - \hat{p}}{\sqrt{\hat{p}(1 - \hat{p})}}
+   = \frac{\sqrt{1 - \hat{p}}\,\sqrt{1 - \hat{p}}}{\sqrt{\hat{p}}\,\sqrt{1 - \hat{p}}}
+   = \frac{\sqrt{1 - \hat{p}}}{\sqrt{\hat{p}}}
+   = \sqrt{\frac{1 - \hat{p}}{\hat{p}}}, \\
+  R_i = 0:\quad \hat{A}_i
+  &= \frac{0 - \hat{p}}{\sqrt{\hat{p}(1 - \hat{p})}}
+   = -\frac{\sqrt{\hat{p}}\,\sqrt{\hat{p}}}{\sqrt{\hat{p}}\,\sqrt{1 - \hat{p}}}
+   = -\frac{\sqrt{\hat{p}}}{\sqrt{1 - \hat{p}}}
+   = -\sqrt{\frac{\hat{p}}{1 - \hat{p}}}.
+\end{align}
+This expression exposes two structural properties of local standard-deviation normalization:
+\begin{itemize}
+  \item \textbf{Difficulty weighting:} Within a mixed group, standardization multiplies the centered gradient by $1/(\hat\sigma+\delta)$. This is a relative amplification, not a claim that extreme prompts contribute more on average: most of their groups may have no contrast at all.
+  \item \textbf{Sensitivity to false positives:} A sole recorded pass gets weight $\sqrt{G-1}$ for negligible $\delta$. With sensitivity $s$, false-positive rate $\alpha$ and true pass rate $p$, the false fraction among recorded passes is $\alpha(1-p)/(sp+\alpha(1-p))$. For fixed positive $\alpha$, this fraction tends to one as $p$ tends to zero. Audit rare wins before increasing their weight (see \href{https://arxiv.org/html/2605.25252v1}{injected verifier errors}).
+\end{itemize}
+
+\subsection{Group Size and the Mixed-Group Budget Trade-Off}
+
+Suppose independent rollouts for prompt $x$ succeed with probability $p \in (0, 1)$. A group of size $G$ is non-degenerate (contains at least one pass and one failure) with probability
+\begin{equation}
+  q_G(p) = \Prob(\text{mixed group} \mid p) = 1 - p^G - (1 - p)^G.
+\end{equation}
+Under a fixed total rollout budget $B = N G$ distributed across $N = B / G$ distinct prompts, the expected number of mixed groups is
+\begin{equation}
+  \Expect{N_{\mathrm{mixed}}} = \frac{B}{G}\Bigl(1 - p^G - (1 - p)^G\Bigr).
+\end{equation}
+Increasing $G$ raises the per-prompt probability $q_G(p)$ of obtaining a mixed group, but reduces the number of distinct prompts $B/G$ sampled per batch (\cref{ch:llm-data}, as analyzed in \href{https://arxiv.org/html/2510.13786#S5}{ScaleRL}).
+
+\section{The GRPO Objective, Length Bias, and Algorithm}
+
+With token-level importance ratios $r_{i,t}(\theta) = \frac{\pitheta(y_{i,t} \mid x, y_{i,<t})}{\piold(y_{i,t} \mid x, y_{i,<t})}$, clipping tolerance $\epsilon$, and loss-level reference KL penalty $\beta \ge 0$ (using the $k_3$ estimator in \cref{eq:ppo-kl-estimate}), GRPO optimizes the following surrogate objective:
+
+\begin{definition}{GRPO Objective}{grpo}
+  GRPO maximizes
+  \begin{equation}
+    J_{\mathrm{GRPO}}(\theta) = \Expect[x \sim \Buffer,\, \{y_i\}_{i=1}^G \sim \piold(\cdot \mid x)]{\begin{aligned}
+      &\frac{1}{G} \sum_{i=1}^{G} \frac{1}{|y_i|} \sum_{t=1}^{|y_i|}
+      \Bigl( \min\!\Big(r_{i,t}(\theta)\hat{A}_i,\; \clip\!\big(r_{i,t}(\theta), 1-\epsilon, 1+\epsilon\big)\hat{A}_i\Big) \\
+      &\qquad - \beta \, \hat{D}_{k_3}(\pitheta \,\|\, \piref) \Bigr)
+    \end{aligned}}.
+  \end{equation}
+\end{definition}
+
+\subsection{Length-Weighting Bias}
+
+The nested normalization $\frac{1}{G}\sum_{i=1}^G \frac{1}{|y_i|}\sum_{t=1}^{|y_i|}$ averages over tokens within each completion before averaging across the $G$ completions. Setting $\beta = 0$, differentiating the per-group sample objective on the active (unclipped) branch via $\gradtheta r_{i,t}(\theta) = r_{i,t}(\theta)\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t})$, and evaluating at $\theta = \theta_{\mathrm{old}}$ (where $r_{i,t}(\theta_{\mathrm{old}}) = 1$) gives:
+\begin{align}
+  \gradtheta \left(\frac{1}{G}\sum_{i=1}^{G} \frac{1}{|y_i|} \sum_{t=1}^{|y_i|} r_{i,t}(\theta)\hat{A}_i\right)\bigg|_{\theta = \theta_{\mathrm{old}}}
+  &= \frac{1}{G}\sum_{i=1}^{G} \frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \hat{A}_i\,\bigl(\gradtheta r_{i,t}(\theta)\bigr)\Big|_{\theta = \theta_{\mathrm{old}}} \nonumber \\
+  &= \frac{1}{G}\sum_{i=1}^{G} \frac{1}{|y_i|} \sum_{t=1}^{|y_i|} \hat{A}_i\,r_{i,t}(\theta_{\mathrm{old}})\,\gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}) \nonumber \\
+  &= \sum_{i=1}^{G} \sum_{t=1}^{|y_i|} \underbrace{\frac{\hat{A}_i}{G |y_i|}}_{w_{i,t}^{\mathrm{GRPO}}} \gradtheta \log \pitheta(y_{i,t} \mid x, y_{i,<t}).
+\end{align}
+Thus token $(i, t)$ carries effective per-token gradient weight $w_{i,t}^{\mathrm{GRPO}} = \frac{\hat{A}_i}{G |y_i|}$, in contrast to uniform token-level averaging, which assigns weight $\frac{\hat{A}_i}{\sum_{j=1}^G |y_j|}$ to every token regardless of which response it belongs to. Because $w_{i,t}^{\mathrm{GRPO}}$ is inversely proportional to $|y_i|$, tokens in shorter responses receive strictly greater per-token weight than tokens in longer responses:
+\begin{itemize}
+  \item Among positive-advantage completions ($\hat{A}_i > 0$), shorter correct responses receive stronger per-token reinforcement than longer correct responses.
+  \item Among negative-advantage completions ($\hat{A}_i < 0$), longer incorrect responses receive a smaller per-token penalty than shorter incorrect responses, which can bias optimization toward verbose failing trajectories.
+\end{itemize}
+In addition, because $\hat{A}_i$ is broadcast identically to all $t \in \{1, \dots, |y_i|\}$, GRPO performs no intra-sequence credit assignment: a valid reasoning prefix followed by a late arithmetic error receives the same negative weight at every token.
+
+\begin{algorithm}[htbp]
+  \caption{GRPO for LLM Reasoning (RLVR)}
+  \label{alg:grpo}
+  \begin{algorithmic}[1]
+    \Require Policy $\pitheta$, Reference $\piref$, Verifier / Reward $R$, group size $G$, clip $\epsilon$, KL weight $\beta$
+    \For{iteration $= 1, 2, \dots$}
+      \State Sample prompts $\{x\} \sim \Buffer$; for each $x$, sample $G$ responses $\{y_i\}_{i=1}^G \sim \piold(\cdot \mid x)$ with $\piold \gets \pitheta$
+      \State Evaluate outcome rewards $R_i = R(x, y_i)$ and compute group-relative advantages $\hat{A}_i$
+      \For{epoch $= 1, \dots, K$}
+        \For{each minibatch of prompt groups}
+          \State Update $\theta$ by ascending $J_{\mathrm{GRPO}}(\theta)$ (no Critic $\Vphi$ required)
+        \EndFor
+      \EndFor
+    \EndFor
+  \end{algorithmic}
+\end{algorithm}
+
+\section{Reliability vs.\ Coverage Under Outcome RL}
+
+For a prompt with per-attempt pass probability $p$, the probability of at least one success in $k$ independent attempts is $\mathrm{Pass@}k = 1 - (1 - p)^k$, which saturates near $1$ once $k p \gg 1$. Consequently, RLVR updates that sharpen probability mass onto already-discovered solution paths can substantially raise Pass@1 while leaving large-$k$ coverage unchanged or even degraded, a reliability--coverage trade-off documented by \href{https://arxiv.org/abs/2504.13837}{Yue et al.}
+
+The distinction arises only after aggregating across prompts. Under fixed independent decoding, $f_k(p)=1-(1-p)^k$ increases with $p$ for every prompt. For $k>1$ it is also concave, so $\Expect[x]{f_k(p_x)}\le f_k(\Expect[x]{p_x})$. A mean pass rate cannot recover coverage. To first order, a policy change gives
+\[
+ \Delta\mathrm{Pass@}k \simeq \Expect[x]{k(1-p_x)^{k-1}\Delta p_x}.
+\]
+As $k$ increases, gains on already reliable prompts contribute progressively less. If Pass@1 rises while population Pass@$k$ falls, some prompts must have regressed under these assumptions. The reversal alone does not establish a loss of diversity within prompts.
+
+This weighting also exposes a mismatch with group sampling. For fixed $G$, the probability of observing a mixed group tends to zero as $p_x\to0$, precisely where the marginal coverage gain approaches $k$. The prompts that would benefit most from a small absolute improvement can supply the least outcome contrast. Increasing the weight of a rare win and increasing the probability of discovering one address different limitations.
+
+\section{Leave-One-Out Baselines: Centering vs.\ Scaling}
+
+\textbf{REINFORCE Leave-One-Out (RLOO)} replaces the inclusive group mean $\bar{R}$ with the leave-one-out mean $b_{-i} = \frac{1}{G-1}\sum_{j \neq i} R_j$ (for $G > 1$). Since $\sum_{j=1}^G R_j = G\bar{R}$, isolating the $i$-th term gives $\sum_{j \neq i} R_j = G\bar{R} - R_i$. Substituting this identity into $\hat{A}_i^{\mathrm{RLOO}}$ shows that RLOO is an exact constant rescaling of the centered reward $R_i - \bar{R}$:
+\begin{align}
+  \hat{A}_i^{\mathrm{RLOO}}
+  &= R_i - \frac{1}{G - 1}\sum_{j \neq i} R_j \nonumber \\
+  &= R_i - \frac{G \bar{R} - R_i}{G - 1} \nonumber \\
+  &= \frac{(G - 1)R_i}{G - 1} - \frac{G\bar{R} - R_i}{G - 1} \nonumber \\
+  &= \frac{(G - 1)R_i - G\bar{R} + R_i}{G - 1} \nonumber \\
+  &= \frac{G R_i - G\bar{R}}{G - 1} \nonumber \\
+  &= \frac{G}{G - 1}(R_i - \bar{R}).
+\end{align}
+Because $y_1, \dots, y_G \sim \pitheta(\cdot \mid x)$ are sampled independently given $x$, the leave-one-out baseline $b_{-i}$ depends only on $y_{-i} = \{y_j\}_{j \neq i}$ and is statistically independent of $y_i$. Under on-policy sequence-sum policy gradients, the expectation of the baseline term therefore factors and vanishes identically:
+\begin{align}
+  \Expect[y_{1:G} \sim \pitheta(\cdot \mid x)]{b_{-i}\,\gradtheta \log \pitheta(y_i \mid x)}
+  &= \Expect[y_{-i}]{b_{-i}}\cdot \Expect[y_i \sim \pitheta(\cdot \mid x)]{\gradtheta \log \pitheta(y_i \mid x)} \nonumber \\
+  &= \Expect[y_{-i}]{b_{-i}}\cdot \sum_{y} \pitheta(y \mid x)\,\frac{\gradtheta \pitheta(y \mid x)}{\pitheta(y \mid x)} \nonumber \\
+  &= \Expect[y_{-i}]{b_{-i}}\cdot \gradtheta\!\left(\sum_{y} \pitheta(y \mid x)\right) \nonumber \\
+  &= \Expect[y_{-i}]{b_{-i}}\cdot \underbrace{\gradtheta(1)}_{= 0}
+   = 0.
+\end{align}
+Consequently, RLOO is an exact unbiased estimator of the sequence-level policy gradient:
+\begin{align}
+  \Expect[y_{1:G} \sim \pitheta(\cdot \mid x)]{\hat{A}_i^{\mathrm{RLOO}}\,\gradtheta \log \pitheta(y_i \mid x)}
+  &= \Expect[y_{1:G}]{(R_i - b_{-i})\,\gradtheta \log \pitheta(y_i \mid x)} \nonumber \\
+  &= \Expect[y_i]{R_i\,\gradtheta \log \pitheta(y_i \mid x)} - \Expect[y_{1:G}]{b_{-i}\,\gradtheta \log \pitheta(y_i \mid x)} \nonumber \\
+  &= \Expect[y_i]{R_i\,\gradtheta \log \pitheta(y_i \mid x)}.
+\end{align}
+By contrast, inverting the algebraic identity gives $R_i - \bar{R} = \frac{G - 1}{G}\,\hat{A}_i^{\mathrm{RLOO}}$, so using the inclusive mean scales the expected gradient by $\frac{G - 1}{G}$:
+\begin{align}
+  \Expect[y_{1:G} \sim \pitheta(\cdot \mid x)]{(R_i - \bar{R})\,\gradtheta \log \pitheta(y_i \mid x)}
+  &= \frac{G - 1}{G}\,\Expect[y_{1:G} \sim \pitheta(\cdot \mid x)]{\hat{A}_i^{\mathrm{RLOO}}\,\gradtheta \log \pitheta(y_i \mid x)} \nonumber \\
+  &= \frac{G - 1}{G}\,\Expect[y_i]{R_i\,\gradtheta \log \pitheta(y_i \mid x)}.
+\end{align}
+At fixed $G$, this $\frac{G - 1}{G}$ factor is purely a global step-size rescaling prior to clipping rather than a different credit-assignment direction.
+
+\textbf{REINFORCE++-Baseline} (implemented in \href{https://openrlhf.readthedocs.io/en/latest/agent_training.html}{OpenRLHF}) likewise centers rewards within each prompt group but normalizes variance globally across the entire batch rather than per prompt. Centering establishes the within-prompt comparison, whereas per-prompt division by $\hat{\sigma}$ alters the relative weighting across prompts of different difficulties.

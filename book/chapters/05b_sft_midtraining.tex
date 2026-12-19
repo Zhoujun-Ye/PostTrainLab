@@ -1,0 +1,146 @@
+\chapter{Mid-Training, SFT, and Post-Training Evaluation}
+\label{ch:sft-midtraining}
+
+The initialization of reinforcement learning strongly governs what an RL algorithm can discover, because outcome-based optimization can only amplify solution trajectories that the policy assigns non-negligible probability to generating. Modern post-training pipelines therefore typically progress through continued pre-training (mid-training), supervised fine-tuning (SFT), and reinforcement learning, though this ordering is not rigid: for instance, the \href{https://arxiv.org/html/2609.19969v1#S5.SS1}{DeepSeek-V4.1-Flash report} applies an on-policy distillation stage after RL to consolidate specialist capabilities.
+
+\section{What the Feedback Identifies}
+\label{sec:feedback-identification}
+
+At a fixed prompt $x$, consider the information needed to specify a distribution over completions. Maximum likelihood fits the demonstration distribution, including choices among equally successful responses. An outcome verifier may discard those distinctions entirely. For a binary reward, split completions into the passing set $C$ and its complement. Then
+\[
+ J(\pi\mid x)=\sum_y\pi(y\mid x)R(x,y)=\pi(C\mid x).
+\]
+Any redistribution within $C$ leaves this objective unchanged. A training run can therefore change reasoning style, response length or diversity without the reward expressing any preference over those changes.
+
+The KL penalty makes the role of initialization more precise when the initial policy also serves as the fixed reference. Write $p=\pi(C\mid x)$ and $q=\piref(C\mid x)$, with both strictly between zero and one. Factoring each response probability into a class mass and a conditional probability gives
+\begin{align*}
+ \KL{\pi}{\piref}
+ &= \KL{\mathrm{Bern}(p)}{\mathrm{Bern}(q)}
+ +p\,\KL{\pi(\cdot\mid C)}{\piref(\cdot\mid C)}
+ +(1-p)\,\KL{\pi(\cdot\mid C^c)}{\piref(\cdot\mid C^c)} .
+\end{align*}
+Here all distributions condition on $x$. At fixed $p$, the last two terms can only lower $J-\beta\KL{\pi}{\piref}$ for $\beta>0$. The unrestricted optimum preserves both reference conditionals. Optimizing the remaining scalar objective yields
+\[
+ \log\frac{p^*}{1-p^*}=\log\frac{q}{1-q}+\frac{1}{\beta}.
+\]
+Thus the reward shifts the odds of success, while the reference determines the relative probabilities of successful strategies. This is a statement about the exact sequence-level optimum. Shared parameters, finite sampling and token-level surrogates need not preserve these conditionals during training.
+
+This separates two reasons to invest in SFT. It can make successful trajectories common enough to sample, and it can shape behavior that the downstream verifier leaves unspecified. Only the first effect requires the SFT model to generate rollouts; the second persists at the ideal regularized optimum when that model defines the reference.
+
+Preferences can distinguish responses within a reward class. In the \href{https://arxiv.org/abs/2203.02155}{InstructGPT pipeline}, a learned reward model extends these comparisons to new samples. \href{https://arxiv.org/abs/2305.18290}{DPO} fits observed comparisons directly. Both depend on which distinctions were labeled. A teacher can supply finer conditional probabilities, but their relevance depends on which prefixes the student visits. These choices determine the available supervision before PPO or GRPO determines how sampled feedback enters an update.
+
+\section{A Common Training Sequence}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.7cm,
+    stage/.style={draw=rlNavy!80, fill=rlBgNavy, rounded corners=3pt, minimum height=0.82cm, minimum width=2.75cm, align=center, font=\sffamily\scriptsize\bfseries, text=rlNavy},
+    rl/.style={draw=rlTeal!85, fill=rlBgTeal, rounded corners=3pt, minimum height=0.82cm, minimum width=2.85cm, align=center, font=\sffamily\scriptsize\bfseries, text=rlTeal!90!black},
+    arr/.style={-{Stealth[length=5pt]}, thick, color=rlSlate}
+  ]
+    \node[stage] (pre) {1.\ Pre-Training\\[-2pt]{\tiny\normalfont Trillions of raw tokens}};
+    \node[stage, right=0.65cm of pre] (mid) {2.\ Mid-Training\\[-2pt]{\tiny\normalfont Long ctx + synth reasoning}};
+    \node[stage, right=0.65cm of mid] (sft) {3.\ SFT / Cold-Start\\[-2pt]{\tiny\normalfont Format, tools \& recovery}};
+    \node[rl, right=0.65cm of sft] (rl) {4.\ RLVR / Agentic RL\\[-2pt]{\tiny\normalfont Learn from feedback}};
+
+    \draw[arr] (pre) -- (mid);
+    \draw[arr] (mid) -- (sft);
+    \draw[arr] (sft) -- (rl);
+  \end{tikzpicture}
+  \caption{A common post-training pipeline for reasoning and tool-using language models.}
+  \label{fig:posttrain-pipeline}
+\end{figure}
+
+\section{Mid-Training: Building the Reasoning Foundation Before RL}
+
+Mid-training retains the standard autoregressive next-token prediction objective of pre-training while shifting both the data mixture and the sequence-length regime. Its primary roles are:
+\begin{itemize}
+  \item \textbf{Context-length extension:} Adjusting positional encodings and training on longer documents helps the model maintain attention across long reasoning chains and multi-turn trajectories.
+  \item \textbf{Domain concentration:} Increasing the proportion of mathematics, code, technical literature, and synthetic reasoning traces within the training corpus under the same likelihood objective.
+  \item \textbf{Support expansion for downstream RL:} Under binary outcome rewards, a prompt contributes a learning signal only when the policy samples at least one valid solution. Mid-training raises the base policy's probability mass over valid reasoning patterns before RL begins.
+\end{itemize}
+
+\section{Supervised Fine-Tuning (SFT): Maximum Likelihood and Covariate Shift}
+
+Let $\Buffer_{\mathrm{SFT}}$ denote a dataset of prompt--response pairs $(x, y)$ drawn from a prompt distribution $p(x)$ and a demonstration policy $\pi_{\mathrm{data}}(y \mid x)$. Writing the concatenated sequence as $z = (z_1, \dots, z_L) = (x, y)$ with binary response mask $m_t = 0$ on prompt tokens and $m_t = 1$ on response tokens, supervised fine-tuning minimizes the negative conditional log-likelihood of the response tokens:
+\begin{equation}
+  \mathcal{L}_{\mathrm{SFT}}(\theta)
+  = -\Expect[(x, y) \sim \Buffer_{\mathrm{SFT}}]{\frac{1}{\sum_{t=1}^{L} m_t} \sum_{t=1}^{L} m_t \log \pitheta(z_t \mid z_{<t})}.
+\end{equation}
+Excluding the prompt via $m_t$ conditions the model on $x$ without penalizing it for prompt likelihood, and dividing by $\sum_{t=1}^{L} m_t = |y|$ normalizes each response's contribution by its length (whereas omitting the $1/|y|$ factor recovers exact sequence-level \mbox{maximum likelihood estimation}).
+
+\subsection{Equivalence to Forward KL Minimization}
+
+At the sequence level, maximum likelihood estimation is equivalent to minimizing the expected \textbf{forward KL divergence} from the demonstration distribution $\pi_{\mathrm{data}}(\cdot \mid x)$ to the parametric policy $\pitheta(\cdot \mid x)$. Expanding the definition of KL divergence, splitting the logarithm of the ratio, applying linearity of expectation, and substituting the autoregressive factorization $\pitheta(y \mid x) = \prod_{t=1}^{|y|} \pitheta(y_t \mid x, y_{<t})$ gives:
+\begin{align}
+  \Expect[x \sim p]{\KL{\pi_{\mathrm{data}}(\cdot \mid x)}{\pitheta(\cdot \mid x)}}
+  &= \Expect[x \sim p]{\sum_{y} \pi_{\mathrm{data}}(y \mid x) \log \frac{\pi_{\mathrm{data}}(y \mid x)}{\pitheta(y \mid x)}} \nonumber \\
+  &= \Expect[x \sim p]{\sum_{y} \pi_{\mathrm{data}}(y \mid x)\Bigl(\log \pi_{\mathrm{data}}(y \mid x) - \log \pitheta(y \mid x)\Bigr)} \nonumber \\
+  &= \Expect[x \sim p]{\sum_{y} \pi_{\mathrm{data}}(y \mid x) \log \pi_{\mathrm{data}}(y \mid x)}
+   - \Expect[x \sim p]{\sum_{y} \pi_{\mathrm{data}}(y \mid x) \log \pitheta(y \mid x)} \nonumber \\
+  &= -\Expect[x \sim p]{\Entropy\!\bigl(\pi_{\mathrm{data}}(\cdot \mid x)\bigr)}
+   - \Expect[x \sim p,\, y \sim \pi_{\mathrm{data}}(\cdot \mid x)]{\log \pitheta(y \mid x)} \nonumber \\
+  &= -\Expect[x \sim p]{\Entropy\!\bigl(\pi_{\mathrm{data}}(\cdot \mid x)\bigr)}
+   - \Expect[x \sim p,\, y \sim \pi_{\mathrm{data}}(\cdot \mid x)]{\log \prod_{t=1}^{|y|} \pitheta(y_t \mid x, y_{<t})} \nonumber \\
+  &= -\Expect[x \sim p]{\Entropy\!\bigl(\pi_{\mathrm{data}}(\cdot \mid x)\bigr)}
+   - \Expect[x \sim p,\, y \sim \pi_{\mathrm{data}}(\cdot \mid x)]{\sum_{t=1}^{|y|} \log \pitheta(y_t \mid x, y_{<t})}.
+\end{align}
+The conditional entropy of the data distribution is independent of $\theta$, so its derivative vanishes:
+\begin{align}
+  \gradtheta \Expect[x \sim p]{\KL{\pi_{\mathrm{data}}(\cdot \mid x)}{\pitheta(\cdot \mid x)}}
+  &= -\underbrace{\gradtheta \Expect[x \sim p]{\Entropy\!\bigl(\pi_{\mathrm{data}}(\cdot \mid x)\bigr)}}_{= 0}
+   - \gradtheta \Expect[x \sim p,\, y \sim \pi_{\mathrm{data}}(\cdot \mid x)]{\sum_{t=1}^{|y|} \log \pitheta(y_t \mid x, y_{<t})} \nonumber \\
+  &= -\Expect[x \sim p,\, y \sim \pi_{\mathrm{data}}(\cdot \mid x)]{\sum_{t=1}^{|y|} \gradtheta \log \pitheta(y_t \mid x, y_{<t})}.
+\end{align}
+Minimizing the sequence-level negative log-likelihood therefore shares the exact same gradient and minimizer as minimizing the expected forward KL divergence.
+
+\subsection{Chain Rule of KL Divergence, Teacher Forcing, and Covariate Shift}
+
+To see how the sequence-level forward KL divergence decomposes across token positions, consider any two autoregressive distributions $p(y_{1:T} \mid x) = \prod_{t=1}^{T} p(y_t \mid x, y_{<t})$ and $q(y_{1:T} \mid x) = \prod_{t=1}^{T} q(y_t \mid x, y_{<t})$ over responses of horizon $T$ (with shorter responses padded by end-of-sequence tokens). Applying the product factorization, turning the logarithm of a product into a sum, exchanging summation order, and marginalizing out future tokens $y_{>t}$ yields the \textbf{chain rule of KL divergence}:
+\begin{align}
+  \KL{p(\cdot \mid x)}{q(\cdot \mid x)}
+  &= \sum_{y_{1:T}} p(y_{1:T} \mid x) \log \frac{p(y_{1:T} \mid x)}{q(y_{1:T} \mid x)} \nonumber \\
+  &= \sum_{y_{1:T}} p(y_{1:T} \mid x) \log \frac{\prod_{t=1}^{T} p(y_t \mid x, y_{<t})}{\prod_{t=1}^{T} q(y_t \mid x, y_{<t})} \nonumber \\
+  &= \sum_{y_{1:T}} p(y_{1:T} \mid x) \sum_{t=1}^{T} \log \frac{p(y_t \mid x, y_{<t})}{q(y_t \mid x, y_{<t})} \nonumber \\
+  &= \sum_{t=1}^{T} \sum_{y_{1:T}} p(y_{1:T} \mid x) \log \frac{p(y_t \mid x, y_{<t})}{q(y_t \mid x, y_{<t})} \nonumber \\
+  &= \sum_{t=1}^{T} \sum_{y_{<t}} \sum_{y_t} \sum_{y_{>t}} p(y_{<t} \mid x)\,p(y_t \mid x, y_{<t})\,p(y_{>t} \mid x, y_{\le t}) \log \frac{p(y_t \mid x, y_{<t})}{q(y_t \mid x, y_{<t})} \nonumber \\
+  &= \sum_{t=1}^{T} \sum_{y_{<t}} p(y_{<t} \mid x) \sum_{y_t} p(y_t \mid x, y_{<t}) \log \frac{p(y_t \mid x, y_{<t})}{q(y_t \mid x, y_{<t})} \underbrace{\sum_{y_{>t}} p(y_{>t} \mid x, y_{\le t})}_{= 1} \nonumber \\
+  &= \sum_{t=1}^{T} \sum_{y_{<t}} p(y_{<t} \mid x)\,\KL{p(\cdot \mid x, y_{<t})}{q(\cdot \mid x, y_{<t})} \nonumber \\
+  &= \sum_{t=1}^{T} \Expect[y_{<t} \sim p(\cdot \mid x)]{\KL{p(\cdot \mid x, y_{<t})}{q(\cdot \mid x, y_{<t})}}.
+\end{align}
+Setting $p = \pi_{\mathrm{data}}$ and $q = \pitheta$, taking the expectation over $x \sim p(x)$, and writing $d_t^{\pi}(h_t)$ for the distribution over prefixes $h_t = (x, y_{<t})$ induced by sampling $x \sim p$ and generating $y_{<t}$ autoregressively from $\pi$, we obtain:
+\begin{align}
+  \Expect[x \sim p]{\KL{\pi_{\mathrm{data}}(\cdot \mid x)}{\pitheta(\cdot \mid x)}}
+  &= \sum_{t=1}^{T} \Expect[x \sim p]{\Expect[y_{<t} \sim \pi_{\mathrm{data}}(\cdot \mid x)]{\KL{\pi_{\mathrm{data}}(\cdot \mid x, y_{<t})}{\pitheta(\cdot \mid x, y_{<t})}}} \nonumber \\
+  &= \sum_{t=1}^{T} \Expect[h_t \sim d_t^{\pi_{\mathrm{data}}}]{\KL{\pi_{\mathrm{data}}(\cdot \mid h_t)}{\pitheta(\cdot \mid h_t)}}.
+\end{align}
+During SFT, every next-token prediction $\pitheta(\cdot \mid h_t)$ is conditioned on ground-truth demonstration prefixes drawn from $d_t^{\pi_{\mathrm{data}}}$---a regime known as \textbf{teacher forcing}. At inference time, however, the model conditions on its own previously sampled tokens, so prefixes are drawn from the rollout distribution $d_t^{\pitheta}$.
+
+Whenever $\pitheta$ incurs a small per-step error relative to $\pi_{\mathrm{data}}$, its induced prefix distribution $d_t^{\pitheta}$ diverges from $d_t^{\pi_{\mathrm{data}}}$ as $t$ grows. Because SFT places zero weight on prefixes outside the support of $d_t^{\pi_{\mathrm{data}}}$, the trained policy receives no supervision on how to recover once it enters an off-distribution prefix. This mismatch between training prefix occupancy $d^{\pi_{\mathrm{data}}}$ and rollout prefix occupancy $d^{\pitheta}$ is \textbf{exposure bias} (covariate shift in imitation learning), and it provides a primary motivation for on-policy reinforcement learning and on-policy distillation (\cref{ch:opd}).
+
+\begin{note}[Structural Masking in Cold-Start SFT]
+  Two masking constraints ensure that the SFT objective faithfully implements conditional likelihood over responses:
+  \begin{enumerate}
+    \item \textbf{Prompt masking:} Prompt tokens carry $m_t = 0$ so that gradients optimize conditional response generation $\pitheta(y \mid x)$ rather than prompt likelihood $\pitheta(x)$.
+    \item \textbf{Sequence-packing isolation:} When multiple independent examples are packed into a single sequence, block-diagonal attention masks enforce conditional independence across examples by preventing cross-example attention leakage.
+  \end{enumerate}
+\end{note}
+
+\Needspace{10\baselineskip}
+\section{Post-Training Metrics: Pass@1, Pass@\texorpdfstring{$k$}{k}, and Maj@\texorpdfstring{$k$}{k}}
+
+Three summary statistics capture complementary aspects of a policy's output distribution on verifiable tasks:
+\begin{itemize}
+  \item \textbf{Pass@1:} The probability $p = \Prob_{y \sim \pitheta(\cdot \mid x)}(R(x, y) = 1)$ that a single independently sampled response passes the verifier, measuring single-attempt reliability.
+  \item \textbf{Pass@$k$:} The probability $1 - (1 - p)^k$ that at least one of $k$ independent samples passes the verifier. Given $n \ge k$ independent rollouts for a prompt, of which $c$ pass, the minimum-variance unbiased estimator computes one minus the hypergeometric probability that all $k$ samples drawn without replacement from the $n$ rollouts are incorrect:
+  \begin{equation}
+    \widehat{\mathrm{Pass@}k} = 1 - \frac{\binom{n - c}{k}}{\binom{n}{k}}.
+  \end{equation}
+  Because Pass@$k$ assumes an oracle verifier that identifies any passing candidate, it measures solution coverage rather than the model's ability to select its own best output.
+  \item \textbf{Maj@$k$ (Self-Consistency):} The accuracy of the modal parsed answer across $k$ independent rollouts. Unlike Pass@$k$, Maj@$k$ requires no oracle verifier and can fail even when one of the $k$ candidates is correct.
+\end{itemize}
+
+\begin{takeaway}[Separating Reliability from Coverage]
+  Comparing Pass@1 against Pass@$k$ for large $k$ separates two distinct distributional effects of post-training: an increase in Pass@1 accompanied by a drop in Pass@$k$ indicates that probability mass has concentrated onto a narrower set of solutions---improving single-sample reliability while reducing support over distinct valid solutions.
+\end{takeaway}
