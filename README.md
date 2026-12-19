@@ -56,7 +56,7 @@
 | <a name="ch-28"></a>28 | [搜索、蒸馏与自我演化](book/chapters/29_rsi_search_distill_evolution.tex) | [38. 搜索、验证与蒸馏](exercises/38_search_distill.py) | [38](reference/38_search_distill.py) | [38](tests/test_38_search_distill.py) |
 | <a name="ch-29"></a>29 | [模型坍塌与独立评估](book/chapters/30_rsi_grounding_limits.tex) | [关联 38 搜索、验证与蒸馏](exercises/38_search_distill.py) | [38](reference/38_search_distill.py) | [38](tests/test_38_search_distill.py) |
 | | **附录** | | | |
-| <a name="ch-A"></a>A | [统一目标、梯度与 KL](book/chapters/31_interview_research_guide.tex) | [关联 12 KL 数值与梯度](exercises/12_kl_gradients.py) | [12](reference/12_kl_gradients.py) | [12](tests/test_12_kl_gradients.py) |
+| <a name="ch-a"></a>A | [统一目标、梯度与 KL](book/chapters/31_interview_research_guide.tex) | [关联 12 KL 数值与梯度](exercises/12_kl_gradients.py) | [12](reference/12_kl_gradients.py) | [12](tests/test_12_kl_gradients.py) |
 
 ## 运行测试
 

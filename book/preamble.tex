@@ -115,9 +115,10 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\sffamily\footnotesize\color{rlSlate}\nouppercase{\leftmark}}
+\newcommand{\labanchor}{\arabic{chapter}}
 \fancyhead[R]{\sffamily\footnotesize\bfseries
   \ifnum\value{chapter}>0
-    \href{https://github.com/Zhoujun-Ye/PostTrainLab\#ch-\thechapter}{\color{rlTeal!85!black}PostTrainLab}
+    \href{https://github.com/Zhoujun-Ye/PostTrainLab\#ch-\labanchor}{\color{rlTeal!85!black}PostTrainLab}
   \else
     PostTrainLab
   \fi}
