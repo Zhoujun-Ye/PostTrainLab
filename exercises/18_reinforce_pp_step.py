@@ -1,7 +1,8 @@
 """18. Standalone REINFORCE++ update. Do not import other exercises."""
 
+import math
+
 import torch
-import torch.nn.functional as F
 
 
 def reinforce_pp_step(actor, reference, optimizer, prompt_ids, verify, generator, *,
@@ -22,7 +23,7 @@ def reinforce_pp_step(actor, reference, optimizer, prompt_ids, verify, generator
     Clear gradients before each backward. Return a dict of detached tensors:
     ids (responses only), mask (bool), old_log_probs and advantages
     have shape [B,G,T]; zero masked entries except in ids.
-    losses contains the pre-step loss for each epoch, shape [epochs].
+    loss is the detached scalar before the final optimizer step.
     Raise ValueError if group_size < 1 or max_new_tokens < 1 or epochs < 1.
 
     Sample autoregressively without gradients. In each epoch, teacher-force
@@ -37,4 +38,4 @@ def reinforce_pp_step(actor, reference, optimizer, prompt_ids, verify, generator
     Raise ValueError for nonfinite or nonpositive temperature.
     Divide policy logits by temperature for sampling and replay (reference too).
     """
-    raise NotImplementedError("TODO 18: implement the entire update")
+    raise NotImplementedError("TODO 18: reinforce_pp_step")

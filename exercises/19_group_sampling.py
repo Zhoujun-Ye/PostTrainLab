@@ -1,5 +1,6 @@
 """19. Prompt sampling, rejection filters and a fixed rollout budget."""
 from torch import Tensor
+import torch
 
 
 def sampling_stats(p: Tensor, proposal: Tensor, group_size: int, budget: int) -> tuple[Tensor, Tensor, Tensor]:
@@ -12,7 +13,7 @@ def sampling_stats(p: Tensor, proposal: Tensor, group_size: int, budget: int) ->
     If acceptance is impossible, use zero weights.
     Raise ValueError for G < 1 or budget < 0.
     """
-    raise NotImplementedError("TODO 19a: mixed-group budget")
+    raise NotImplementedError("TODO 19: sampling_stats")
 
 
 def filter_gradients(mixed: Tensor, proposal: Tensor, updates: Tensor) -> tuple[Tensor, Tensor, Tensor]:
@@ -24,4 +25,4 @@ def filter_gradients(mixed: Tensor, proposal: Tensor, updates: Tensor) -> tuple[
     prompt until accepted. Use equal group weighting and no KL. Raise
     ValueError if a positive-mass prompt cannot be accepted.
     """
-    raise NotImplementedError("TODO 19b: gradient scale vs direction")
+    raise NotImplementedError("TODO 19: filter_gradients")

@@ -25,7 +25,7 @@ class UpdateTests(RolloutChecks, unittest.TestCase):
         ratio = ref / logp.exp()
         penalty = ratio - 1 - ratio.log()
         expected = .3 * ((penalty * valid).sum(-1) / valid.sum(-1)).mean()
-        torch.testing.assert_close(result["losses"][0], expected.detach())
+        torch.testing.assert_close(result["loss"], expected.detach())
         torch.testing.assert_close(self.actor.weight, -.9 * torch.autograd.grad(expected, weight)[0])
 
     def test_invalid_kl_options(self):

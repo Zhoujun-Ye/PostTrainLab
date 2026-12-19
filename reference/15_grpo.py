@@ -64,10 +64,3 @@ def _clipped_response_loss(new_log_probs, old_log_probs, response_mask, advantag
     gain = _clipped_gain(log_ratio, credit, clip_eps, clip_eps)
     per_response = gain.masked_fill(~response_mask, 0).sum(-1) / response_mask.sum(-1)
     return -per_response.mean()
-
-
-def binary_advantages(passed):
-    wins = passed.sum(-1, keepdim=True).float()
-    losses = passed.size(-1) - wins
-    return torch.where(passed, (losses / wins.clamp_min(1)).sqrt(),
-                       -(wins / losses.clamp_min(1)).sqrt())

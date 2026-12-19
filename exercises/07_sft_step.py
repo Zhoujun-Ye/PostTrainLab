@@ -25,4 +25,4 @@ def sft_step(actor, optimizer, ids, mask, *, micro_batch_size=None):
     Models may emit fp16/bf16. Compute probabilities, scores and losses
     in float32. Assume deterministic forwards (dropout disabled).
     """
-    raise NotImplementedError("TODO 07: implement the entire update")
+    raise NotImplementedError("TODO 7: sft_step")

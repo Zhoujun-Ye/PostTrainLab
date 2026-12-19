@@ -4,6 +4,10 @@ from _causal import TinyLM, check_generation, check_replay
 
 
 class RolloutChecks:
+    @property
+    def loss_key(self):
+        return "loss" if self.algorithm in ("grpo", "rloo", "reinforce_pp") else "losses"
+
     def setUp(self):
         self.actor = torch.nn.Embedding(3, 3)
         self.actor.weight.data.zero_()
@@ -69,7 +73,7 @@ class RolloutChecks:
 
         weight = torch.zeros(3, 3, requires_grad=True)
         epochs = 1 if algo in ('reinforce', 'rloo') else 2
-        self.assertEqual(result['losses'].shape, (epochs,))
+        self.assertEqual(result[self.loss_key].shape, () if self.loss_key == "loss" else (epochs,))
         for epoch in range(epochs):
             lp = weight.log_softmax(1)
             loss = 0.
@@ -92,7 +96,11 @@ class RolloutChecks:
                         gain = torch.minimum(adv * ratio, adv * ratio.clamp(.8, high))
                         denom = {'dr_grpo': 18, 'dapo': mask[0].sum()}.get(algo, 6 * size)
                         loss -= gain.sum() / denom
-            torch.testing.assert_close(result['losses'][epoch], loss.detach())
+            if self.loss_key == "loss":
+                if epoch == epochs - 1:
+                    torch.testing.assert_close(result["loss"], loss.detach())
+            else:
+                torch.testing.assert_close(result["losses"][epoch], loss.detach())
             weight = weight - .9 * torch.autograd.grad(loss, weight)[0]
         torch.testing.assert_close(self.actor.weight, weight)
 
@@ -136,9 +144,9 @@ class RolloutChecks:
             self.opt = torch.optim.SGD(self.actor.parameters(), lr=0.)
             result = self.run_batch(temperature=scale)
             self.assertEqual(result["old_log_probs"].dtype, torch.float32)
-            self.assertEqual(result["losses"].dtype, torch.float32)
+            self.assertEqual(result[self.loss_key].dtype, torch.float32)
             results.append((result, self.actor.weight.grad.float() * scale))
-        for key in ("ids", "old_log_probs", "advantages", "losses"):
+        for key in ("ids", "old_log_probs", "advantages", self.loss_key):
             torch.testing.assert_close(results[0][0][key], results[1][0][key])
         torch.testing.assert_close(results[0][1], results[1][1])
 
@@ -150,10 +158,15 @@ class RolloutChecks:
             self.run_batch()
         self.assertFalse(self.opt.state)
 
-    def test_optimizer_step_count_matches_loss_history(self):
+    def test_optimizer_step_count_and_loss_output(self):
         fixed = self.algorithm in ("reinforce", "rloo")
         steps = []
         self.opt.register_step_post_hook(lambda *_: steps.append(1))
         result = self.run_batch(**({} if fixed else {"epochs": 3}))
         self.assertEqual(len(steps), 1 if fixed else 3)
-        self.assertEqual(result["losses"].shape, (len(steps),))
+        if self.loss_key == "loss":
+            self.assertNotIn("losses", result)
+            self.assertEqual(result["loss"].shape, ())
+            self.assertFalse(result["loss"].requires_grad)
+        else:
+            self.assertEqual(result["losses"].shape, (len(steps),))

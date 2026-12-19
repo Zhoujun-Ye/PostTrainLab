@@ -1,5 +1,7 @@
 """12. Enumerate a categorical vocabulary to disentangle KL values and gradients."""
 from torch import Tensor
+import torch
+import torch.nn.functional as F
 
 
 def kl_objectives(logits: Tensor, reference: Tensor) -> tuple[Tensor, Tensor, Tensor]:
@@ -10,7 +12,7 @@ def kl_objectives(logits: Tensor, reference: Tensor) -> tuple[Tensor, Tensor, Te
     tokens drawn from p. Freeze ONLY the sampling weights in the last
     expectation, not p inside u. No Monte Carlo. Use finite moderate logits.
     """
-    raise NotImplementedError("TODO 12a: enumerate KL losses")
+    raise NotImplementedError("TODO 12: kl_objectives")
 
 
 def reward_kl_surrogate(logits: Tensor, reference: Tensor) -> Tensor:
@@ -20,4 +22,4 @@ def reward_kl_surrogate(logits: Tensor, reference: Tensor) -> Tensor:
     Hold samples' probabilities and rewards fixed; differentiate log p only.
     Compare gradients, not the scalar surrogate, to the two KLs.
     """
-    raise NotImplementedError("TODO 12b: reward-level KL gradient")
+    raise NotImplementedError("TODO 12: reward_kl_surrogate")

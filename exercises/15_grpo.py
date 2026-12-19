@@ -67,7 +67,8 @@ def reinforce_plus_plus_loss(new_log_probs: Tensor, old_log_probs: Tensor, respo
     Every response has at least one valid token. Only new_log_probs receives
     gradients. Do not add a separate KL term to the actor loss.
     """
-    raise NotImplementedError("TODO 15f: REINFORCE++ clipped actor loss")
+    raise NotImplementedError("TODO 15: reinforce_plus_plus_loss")
+
 
 
 def reinforce_plus_plus_baseline_advantages(rewards: Tensor, std_eps: float = 1e-6) -> Tensor:
@@ -77,14 +78,4 @@ def reinforce_plus_plus_baseline_advantages(rewards: Tensor, std_eps: float = 1e
     centered rewards with population std + std_eps. Require G >= 2 (otherwise
     raise ValueError). This exercise covers the advantage estimator only.
     """
-    raise NotImplementedError("TODO 15g: group centering with global normalization")
-
-
-def binary_advantages(passed: Tensor) -> Tensor:
-    """Return float32 [B,G] analytic GRPO advantages for binary bool outcomes.
-
-    Use pass counts only, population std, no epsilon. Return exact zeros
-    for homogeneous groups. Inspect the weight of a lone (possibly false)
-    pass as G grows.
-    """
-    raise NotImplementedError("TODO 15h: binary GRPO closed form")
+    raise NotImplementedError("TODO 15: reinforce_plus_plus_baseline_advantages")

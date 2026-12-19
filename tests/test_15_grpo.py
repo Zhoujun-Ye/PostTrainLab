@@ -111,10 +111,3 @@ class GroupDiagnosticTests(unittest.TestCase):
         self.assertEqual(loss.item(), 0.)
         loss.backward()
         torch.testing.assert_close(new.grad, torch.tensor([[[-.5, 0.], [.5, 0.]]]))
-
-    def test_lone_pass_and_uniform_groups(self):
-        passed = torch.tensor([[1, 0, 0, 0, 0], [1]*5, [0]*5, [0, 1, 1, 1, 1]], dtype=torch.bool)
-        actual = topic.binary_advantages(passed)
-        expected = torch.tensor([[2., -.5, -.5, -.5, -.5], [0.]*5, [0.]*5, [-2., .5, .5, .5, .5]])
-        torch.testing.assert_close(actual, expected)
-        self.assertEqual(topic.binary_advantages(torch.tensor([[True]])).item(), 0.)

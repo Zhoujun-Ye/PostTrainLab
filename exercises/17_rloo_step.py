@@ -1,7 +1,8 @@
 """17. Standalone RLOO update. Do not import other exercises."""
 
+import math
+
 import torch
-import torch.nn.functional as F
 
 
 def rloo_step(actor, optimizer, prompt_ids, verify, generator, *,
@@ -22,7 +23,7 @@ def rloo_step(actor, optimizer, prompt_ids, verify, generator, *,
     Clear gradients before backward. Return a dict of detached tensors:
     ids (responses only), mask (bool), old_log_probs and advantages
     have shape [B,G,T]; zero masked entries except in ids.
-    losses has shape [1] and contains the loss before the step.
+    loss is the detached scalar before the optimizer step.
     Raise ValueError if group_size < 2 or max_new_tokens < 1.
 
     Sample autoregressively without gradients. Then teacher-force
@@ -37,4 +38,4 @@ def rloo_step(actor, optimizer, prompt_ids, verify, generator, *,
     Raise ValueError for nonfinite or nonpositive temperature.
     Divide policy logits by temperature for sampling and replay.
     """
-    raise NotImplementedError("TODO 17: implement the entire update")
+    raise NotImplementedError("TODO 17: rloo_step")

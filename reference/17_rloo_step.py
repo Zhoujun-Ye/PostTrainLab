@@ -24,7 +24,7 @@ def rloo_step(actor, optimizer, prompt_ids, verify, generator, *,
     Clear gradients before backward. Return a dict of detached tensors:
     ids (responses only), mask (bool), old_log_probs and advantages
     have shape [B,G,T]; zero masked entries except in ids.
-    losses has shape [1] and contains the loss before the step.
+    loss is the detached scalar before the optimizer step.
     Raise ValueError if group_size < 2 or max_new_tokens < 1.
 
     Sample autoregressively without gradients. Then teacher-force
@@ -77,5 +77,10 @@ def rloo_step(actor, optimizer, prompt_ids, verify, generator, *,
     loss = -(new * advantages).sum(-1).mean()
     loss.backward()
     optimizer.step()
-    return dict(ids=ids, mask=mask, old_log_probs=old, advantages=advantages,
-                losses=loss.detach().view(1))
+    return {
+        "ids": ids,
+        "mask": mask,
+        "old_log_probs": old,
+        "advantages": advantages,
+        "loss": loss.detach(),
+    }

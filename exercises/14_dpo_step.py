@@ -21,4 +21,4 @@ def dpo_step(actor, reference, optimizer, ids, mask, *, beta=.1):
     Models may emit fp16/bf16. Compute probabilities, scores and losses
     in float32. Assume deterministic forwards (dropout disabled).
     """
-    raise NotImplementedError("TODO 14: implement the entire update")
+    raise NotImplementedError("TODO 14: dpo_step")

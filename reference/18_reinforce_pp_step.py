@@ -24,7 +24,7 @@ def reinforce_pp_step(actor, reference, optimizer, prompt_ids, verify, generator
     Clear gradients before each backward. Return a dict of detached tensors:
     ids (responses only), mask (bool), old_log_probs and advantages
     have shape [B,G,T]; zero masked entries except in ids.
-    losses contains the pre-step loss for each epoch, shape [epochs].
+    loss is the detached scalar before the final optimizer step.
     Raise ValueError if group_size < 1 or max_new_tokens < 1 or epochs < 1.
 
     Sample autoregressively without gradients. In each epoch, teacher-force
@@ -74,7 +74,6 @@ def reinforce_pp_step(actor, reference, optimizer, prompt_ids, verify, generator
         credit = (returns - mean) / (std + 1e-6)
         advantages = credit.expand_as(old).masked_fill(~mask, 0)
 
-    losses = []
     for _ in range(epochs):
         optimizer.zero_grad(set_to_none=True)
         new = selected(actor)
@@ -82,8 +81,12 @@ def reinforce_pp_step(actor, reference, optimizer, prompt_ids, verify, generator
         clipped = ratio.clamp(1 - clip_eps, 1 + clip_eps)
         gain = torch.minimum(ratio * advantages, clipped * advantages)
         loss = -(gain.sum(-1) / mask.sum(-1)).mean()
-        losses.append(loss.detach())
         loss.backward()
         optimizer.step()
-    return dict(ids=ids, mask=mask, old_log_probs=old, advantages=advantages,
-                losses=torch.stack(losses))
+    return {
+        "ids": ids,
+        "mask": mask,
+        "old_log_probs": old,
+        "advantages": advantages,
+        "loss": loss.detach(),
+    }

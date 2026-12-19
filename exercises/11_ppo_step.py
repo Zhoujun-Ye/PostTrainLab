@@ -5,6 +5,7 @@ import torch
 import torch.nn.functional as F
 from torch import Generator, Tensor, nn
 from torch.optim import Optimizer
+import math
 
 
 def ppo_step(actor: nn.Module, critic: nn.Module, reference: nn.Module, optimizer: Optimizer,
@@ -51,4 +52,4 @@ def ppo_step(actor: nn.Module, critic: nn.Module, reference: nn.Module, optimize
     Raise ValueError for nonfinite or nonpositive temperature.
     Divide policy logits by temperature for sampling and replay (reference too).
     """
-    raise NotImplementedError("TODO 11: autoregressive PPO iteration")
+    raise NotImplementedError("TODO 11: ppo_step")

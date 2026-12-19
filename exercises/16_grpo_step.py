@@ -2,6 +2,7 @@
 
 import torch
 import torch.nn.functional as F
+import math
 
 
 def grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
@@ -28,7 +29,7 @@ def grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
     Clear gradients before each backward. Return a dict of detached tensors:
     ids (responses only), mask (bool), old_log_probs and advantages
     have shape [B,G,T]; zero masked entries except in ids.
-    losses contains the pre-step loss for each epoch, shape [epochs].
+    loss is the detached scalar before the final optimizer step.
     Raise ValueError if group_size < 2 or max_new_tokens < 1 or epochs < 1.
 
     Sample autoregressively without gradients. In each epoch, teacher-force
@@ -43,4 +44,4 @@ def grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
     Raise ValueError for nonfinite or nonpositive temperature.
     Divide policy logits by temperature for sampling and replay.
     """
-    raise NotImplementedError("TODO 16: implement the entire update")
+    raise NotImplementedError("TODO 16: grpo_step")

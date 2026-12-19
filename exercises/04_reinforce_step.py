@@ -2,7 +2,7 @@
 
 import torch
 import torch.nn.functional as F
-
+import math
 
 def reinforce_step(actor, optimizer, prompt_ids, verify, generator, *,
               group_size, max_new_tokens, temperature=1.):
@@ -37,4 +37,4 @@ def reinforce_step(actor, optimizer, prompt_ids, verify, generator, *,
     Raise ValueError for nonfinite or nonpositive temperature.
     Divide policy logits by temperature for sampling and replay.
     """
-    raise NotImplementedError("TODO 04: implement the entire update")
+    raise NotImplementedError("TODO 4: reinforce_step")
