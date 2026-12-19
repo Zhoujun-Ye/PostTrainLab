@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1120 224" role="img" aria-labelledby="title">
+  <title id="title">PostTrainLab | LLM Post-Training &amp; Agentic RL</title>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.2" fill="#35505a"/>
+    </pattern>
+    <circle id="node" r="7" fill="#11232c" stroke="#73939b" stroke-width="3"/>
+    <circle id="step" r="9" fill="#11232c" stroke="#60ecc1" stroke-width="4"/>
+  </defs>
+  <rect width="1120" height="224" rx="16" fill="#11232c"/>
+  <rect x="590" width="518" height="224" fill="url(#grid)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="54" y="120" font-size="82" font-weight="700" fill="#f4faf9">PostTrain<tspan fill="#60ecc1">Lab</tspan></text>
+    <text x="59" y="165" font-size="25" fill="#c0d6dc">LLM Post-Training &amp; Agentic RL</text>
+  </g>
+  <g fill="none" stroke="#50717c" stroke-width="3">
+    <path d="M636 132 C696 132 696 180 756 180 H900 M756 84 C828 84 828 132 900 132 S972 180 1044 180 M900 132 H1044 M900 60 C972 60 972 36 1044 36"/>
+    <path d="M636 132 C696 132 696 84 756 84 S828 60 900 60 S972 84 1044 84" stroke="#60ecc1" stroke-width="5"/>
+  </g>
+  <use xlink:href="#node" x="756" y="180"/>
+  <use xlink:href="#node" x="900" y="180"/>
+  <use xlink:href="#node" x="900" y="132"/>
+  <use xlink:href="#node" x="1044" y="36"/>
+  <use xlink:href="#node" x="1044" y="132"/>
+  <use xlink:href="#node" x="1044" y="180"/>
+  <use xlink:href="#step" x="636" y="132"/>
+  <use xlink:href="#step" x="756" y="84"/>
+  <use xlink:href="#step" x="900" y="60"/>
+  <circle cx="1044" cy="84" r="18" fill="#ffbb67"/>
+  <path d="M1036 84 l6 6 10-12" stroke="#11232c" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
