@@ -29,7 +29,8 @@ def grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
     Clear gradients before each backward. Return a dict of detached tensors:
     ids (responses only), mask (bool), old_log_probs and advantages
     have shape [B,G,T]; zero masked entries except in ids.
-    loss is the detached scalar before the final optimizer step.
+    Return only the final pre-update loss as a detached scalar under
+    "loss", not the full [epochs] vector of per-epoch losses.
     Raise ValueError if group_size < 2 or max_new_tokens < 1 or epochs < 1.
 
     Sample autoregressively without gradients. In each epoch, teacher-force

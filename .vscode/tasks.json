@@ -5,7 +5,7 @@
       "label": "PostTrainLab: Run current exercise tests",
       "type": "process",
       "command": "bash",
-      "args": ["${workspaceFolder}/run-test", "${fileBasenameNoExtension}"],
+      "args": ["${workspaceFolder}/run-test", "${fileDirnameBasename}/${fileBasename}"],
       "group": {
         "kind": "build",
         "isDefault": true

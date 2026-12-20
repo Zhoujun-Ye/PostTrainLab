@@ -8,6 +8,9 @@ if [[ $# -gt 1 ]]; then
     exit 2
 fi
 if [[ $# -eq 1 ]]; then
+    case "$1" in
+        personal/*|"$PWD"/personal/*) export POSTTRAINLAB_TARGET="${POSTTRAINLAB_TARGET:-personal}" ;;
+    esac
     topic=${1##*/}
     topic=${topic%.py}
     topic=${topic#test_}

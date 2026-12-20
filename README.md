@@ -70,4 +70,6 @@ POSTTRAINLAB_TARGET=reference bash run-test 2  # Test the reference solution
 
 Omit the exercise number to run the full suite. In VS Code, save the current exercise and press `Cmd+Shift+B` (macOS) or `Ctrl+Shift+B` (Windows/Linux) to run its tests.
 
+To keep your solutions out of Git, run `cp -R exercises personal` once on a fresh clone. Work in `personal/` and run `POSTTRAINLAB_TARGET=personal bash run-test 2`, or use the same VS Code shortcut.
+
 [Build the Book](book/README.md#build) · [Back to Curriculum](#curriculum)

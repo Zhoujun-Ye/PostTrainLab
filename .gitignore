@@ -8,6 +8,7 @@ __pycache__/
 !.env.example
 .DS_Store
 /AGENTS.md
+/personal/
 /data/
 /models/weights/
 /outputs/
