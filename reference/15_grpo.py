@@ -53,6 +53,14 @@ def reinforce_plus_plus_baseline_advantages(rewards, std_eps=1e-6):
     return _standardize(rewards - rewards.mean(-1, keepdim=True), std_eps)
 
 
+def reinforce_plus_plus_baseline_loss(new_log_probs, old_log_probs, ref_log_probs, response_mask,
+                                      advantages, clip_eps, beta):
+    policy = grpo_loss(new_log_probs, old_log_probs, response_mask, advantages, clip_eps)
+    gap = (new_log_probs - ref_log_probs.detach()).masked_fill(~response_mask, 0)
+    k2 = 0.5 * gap.square().sum(-1) / response_mask.sum(-1)
+    return policy + beta * k2.mean()
+
+
 def _standardize(values, std_eps):
     std, mean = torch.std_mean(values, correction=0)
     return (values - mean) / (std + std_eps)

@@ -35,7 +35,8 @@ def dr_grpo_loss(new, old, mask, rewards, clip_eps, max_completion_length):
 def gspo_loss(new, old, mask, advantages, clip_eps):
     token_log_ratios = (new - old.detach()).masked_fill(~mask, 0)
     sequence_log_ratio = token_log_ratios.sum(-1) / mask.sum(-1)
-    return -_clipped_gain(sequence_log_ratio, advantages.detach(), clip_eps, clip_eps).mean()
+    low, high = clip_eps if isinstance(clip_eps, tuple) else (clip_eps, clip_eps)
+    return -_clipped_gain(sequence_log_ratio, advantages.detach(), low, high).mean()
 
 
 def cispo_loss(new, old, mask, advantages, max_ratio):

@@ -5,7 +5,7 @@ import torch.nn.functional as F
 
 
 def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
-              group_size, max_new_tokens, temperature=1., epochs=2, clip_eps=.2):
+              group_size, max_new_tokens, temperature=1., epochs=2, clip_eps=(3e-4, 4e-4)):
     """Collect a rollout batch and perform one optimizer step per epoch.
 
     Repeat each row of unpadded prompt_ids [B,P] G=group_size times (G>=2).
@@ -16,7 +16,8 @@ def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
     responses for detached float scores [B,G]. Freeze rollout statistics.
     Standardize scores per prompt (population std + 1e-6).
     For each epoch use frozen responses and one ratio per sequence:
-    exponentiate mean valid log-ratio, clip as in PPO, minimize negative
+    exponentiate mean valid log-ratio. Use the paper's (low, high) clip
+    tolerances or a scalar for symmetric clipping. Minimize negative
     mean sequence gain.
     Broadcast each response advantage over its valid tokens.
 

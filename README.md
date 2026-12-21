@@ -18,6 +18,8 @@
 
 ## Chapters and Exercises
 
+[Algorithm sources and implementation notes](ALGORITHMS.md)
+
 Chapter numbers follow the PDF. Chapter titles link to the LaTeX source. Choose an exercise to open its Python file, or use the matching number to view the solution or tests. “See” marks exercises shared across chapters.
 
 | Ch. | Theory | PyTorch Exercises | Solutions | Tests |

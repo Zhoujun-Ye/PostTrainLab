@@ -8,6 +8,16 @@ topic = load("36_agentic_credit")
 
 
 class AgenticCreditTests(unittest.TestCase):
+    def test_tree_grpo_combines_tree_and_prompt_not_tree_means(self):
+        pad = float("nan")
+        rewards = torch.tensor([[[0., 2.], [4., pad]], [[8., 8.], [pad, pad]]], requires_grad=True)
+        credit = topic.tree_grpo_advantages(rewards, rewards.isfinite(), std_eps=.5)
+        # Prompt one: mean 2, variance 8/3. Tree one: mean 1, variance 1.
+        across = 2 / ((8 / 3) ** .5 + .5)
+        expected = torch.tensor([[[-across - 2/3, 2/3], [across, 0.]], [[0., 0.], [0., 0.]]])
+        torch.testing.assert_close(credit, expected)
+        self.assertFalse(credit.requires_grad)
+
     def test_tree_parent_weights_leaves_not_children_equally(self):
         leaves = torch.tensor([[1., 9., 9.], [0., 0., 0.]], requires_grad=True)
         mask = torch.tensor([[True, False, False], [True, True, True]])

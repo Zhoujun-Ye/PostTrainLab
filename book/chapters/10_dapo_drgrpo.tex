@@ -14,11 +14,13 @@ Let $r_{i,t}(\theta) = \frac{\pitheta(y_{i,t} \mid x, y_{i,<t})}{\piold(y_{i,t} 
   \end{equation}
   For a token whose rollout probability $\piold(y_{i,t} \mid s_{i,t})$ is small, a modest absolute probability increase $\Delta p$ yields a large relative ratio $r_{i,t} = 1 + \Delta p / \piold(y_{i,t} \mid s_{i,t})$, causing low-probability exploratory tokens to hit the upper clip bound much earlier than high-probability tokens. Raising $\epsilon_{\mathrm{high}}$ expands the active gradient region for positive-advantage low-probability tokens while preserving the conservative lower bound $1 - \epsilon_{\mathrm{low}}$ on negative-advantage updates.
 
-  \item \textbf{Dynamic Sampling (Rejection Sampling of Zero-Variance Groups):}
+  \item \textbf{Dynamic Sampling (Filtering by Correctness):}
   Under binary rewards $R(x, y_i) \in \{0, 1\}$, any group in which all $G$ completions pass or all fail has $\hat{A}_i = 0$ identically and contributes zero policy gradient. DAPO over-samples prompts and retains only mixed groups satisfying the event
   \begin{equation}
     E_{\mathrm{mixed}} = \left\{ 0 < \sum_{i=1}^{G} R(X, Y_i) < G \right\}.
   \end{equation}
+  Here $R$ denotes correctness, not the length-shaped training reward. In the \href{https://github.com/verl-project/verl-recipe/blob/main/dapo/run_dapo_qwen2.5_32b.sh}{Qwen2.5-32B recipe}, the filter uses \texttt{acc}. Even if length penalties would give all-correct answers different advantages, the group is rejected. Only the advantage calculation uses the shaped rewards.
+
   Conditioned on $X = x$, the $G$ completions $Y_1, \dots, Y_G \sim \piold(\cdot \mid x)$ are independent and identically distributed with per-rollout pass probability $p(x) = \Prob_{Y \sim \piold(\cdot \mid x)}(R(x, Y) = 1)$. Because the all-pass event (probability $p(x)^G$) and the all-fail event (probability $(1 - p(x))^G$) are disjoint, the conditional acceptance probability is
   \begin{align}
     q_G(x)

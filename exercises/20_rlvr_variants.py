@@ -30,12 +30,13 @@ def dr_grpo_loss(new: Tensor, old: Tensor, mask: Tensor, rewards: Tensor,
     raise NotImplementedError("TODO 20c: Dr. GRPO fixed-denominator loss")
 
 
-def gspo_loss(new: Tensor, old: Tensor, mask: Tensor, advantages: Tensor, clip_eps: float) -> Tensor:
+def gspo_loss(new: Tensor, old: Tensor, mask: Tensor, advantages: Tensor,
+              clip_eps: float | tuple[float, float]) -> Tensor:
     """Inputs: [N, T] log-probs and bool mask, advantages [N].
 
     Every response has a valid token. The sequence ratio is the geometric
     mean of its valid token ratios. Clip at the sequence level and average
-    over responses.
+    over responses. clip_eps is a symmetric tolerance or a (low, high) pair.
     """
     raise NotImplementedError("TODO 20d: GSPO sequence-level actor loss")
 

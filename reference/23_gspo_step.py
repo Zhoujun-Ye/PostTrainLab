@@ -7,7 +7,7 @@ import torch.nn.functional as F
 
 
 def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
-              group_size, max_new_tokens, temperature=1., epochs=2, clip_eps=.2):
+              group_size, max_new_tokens, temperature=1., epochs=2, clip_eps=(3e-4, 4e-4)):
     """Collect a rollout batch and perform one optimizer step per epoch.
 
     Repeat each row of unpadded prompt_ids [B,P] G=group_size times (G>=2).
@@ -18,7 +18,8 @@ def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
     responses for detached float scores [B,G]. Freeze rollout statistics.
     Standardize scores per prompt (population std + 1e-6).
     For each epoch use frozen responses and one ratio per sequence:
-    exponentiate mean valid log-ratio, clip as in PPO, minimize negative
+    exponentiate mean valid log-ratio. Use the paper's (low, high) clip
+    tolerances or a scalar for symmetric clipping. Minimize negative
     mean sequence gain.
     Broadcast each response advantage over its valid tokens.
 
@@ -73,11 +74,12 @@ def gspo_step(actor, optimizer, prompt_ids, verify, generator, *,
         advantages = credit.expand_as(old).masked_fill(~mask, 0)
 
     losses = []
+    low, high = clip_eps if isinstance(clip_eps, tuple) else (clip_eps, clip_eps)
     for _ in range(epochs):
         optimizer.zero_grad(set_to_none=True)
         new = selected(actor)
         ratio = ((new - old).sum(-1) / mask.sum(-1)).exp()
-        clipped = ratio.clamp(1 - clip_eps, 1 + clip_eps)
+        clipped = ratio.clamp(1 - low, 1 + high)
         loss = -torch.minimum(ratio * credit.squeeze(-1), clipped * credit.squeeze(-1)).mean()
         losses.append(loss.detach())
         loss.backward()

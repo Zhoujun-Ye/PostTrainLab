@@ -45,6 +45,12 @@ class RLVRVariantTests(unittest.TestCase):
         self.assertIsNone(rewards.grad)
         self.assertIsNone(old.grad)
 
+    def test_gspo_paper_clip_range(self):
+        new = torch.tensor([[.9], [1.1]]).log()
+        loss = topic.gspo_loss(new, torch.zeros_like(new), torch.ones_like(new, dtype=torch.bool),
+                               torch.tensor([-1., 1.]), clip_eps=(3e-4, 4e-4))
+        torch.testing.assert_close(loss, torch.tensor((.9997 - 1.0004) / 2))
+
     def test_gspo_clips_one_ratio_per_sequence(self):
         old = torch.full((2, 3), -2., requires_grad=True)
         new = (old.detach() + torch.tensor([[4., .25, 4.], [.5, 4., 4.]]).log()).requires_grad_()

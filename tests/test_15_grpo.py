@@ -11,6 +11,17 @@ grpo_loss = topic.grpo_loss
 
 
 class GRPOTests(unittest.TestCase):
+    def test_baseline_k2_is_a_separate_differentiable_penalty(self):
+        new = torch.tensor([[[-1., -2.], [-3., float("nan")]]], requires_grad=True)
+        old = new.detach().clone().requires_grad_()
+        ref = torch.full_like(new, -1., requires_grad=True)
+        adv = torch.tensor([[1., -1.]], requires_grad=True)
+        loss = topic.reinforce_plus_plus_baseline_loss(new, old, ref, new.isfinite(), adv, .2, .4)
+        torch.testing.assert_close(loss, torch.tensor(.45))
+        loss.backward()
+        torch.testing.assert_close(new.grad, torch.tensor([[[-.25, -.35], [.1, 0.]]]))
+        self.assertTrue(all(t.grad is None for t in (old, ref, adv)))
+
     def test_group_population_statistics_and_detach(self):
         rewards = torch.tensor([[0., 2.], [9., 9.]], requires_grad=True)
         advantages = group_advantages(rewards, std_eps=.25)

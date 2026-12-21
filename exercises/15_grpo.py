@@ -76,6 +76,17 @@ def reinforce_plus_plus_baseline_advantages(rewards: Tensor, std_eps: float = 1e
 
     Center rewards within each prompt group, then standardize over all B*G
     centered rewards with population std + std_eps. Require G >= 2 (otherwise
-    raise ValueError). This exercise covers the advantage estimator only.
+    raise ValueError). Use the resulting advantages in the loss below.
     """
     raise NotImplementedError("TODO 15: reinforce_plus_plus_baseline_advantages")
+
+
+def reinforce_plus_plus_baseline_loss(new_log_probs: Tensor, old_log_probs: Tensor,
+                                      ref_log_probs: Tensor, response_mask: Tensor,
+                                      advantages: Tensor, clip_eps: float, beta: float) -> Tensor:
+    """REINFORCE++ with baseline, Eq. 8. Minimize negative clipped gain
+    plus beta * 0.5 * (new - ref)^2, not a KL-shaped reward. Use [B,G]
+    advantages and [B,G,T] token inputs. Average valid tokens per response
+    then responses. Every response is nonempty. Only new receives gradients.
+    """
+    raise NotImplementedError("TODO 15: reinforce_plus_plus_baseline_loss")

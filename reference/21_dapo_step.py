@@ -16,13 +16,18 @@ def dapo_step(actor, optimizer, prompt_ids, verify, generator, *,
     (max_new_tokens) times using torch.multinomial(probs, 1, generator=generator)
     in prompt-major order, including rows already finished. Include EOS 0
     but mask subsequent draws. Call verify(ids, mask) once on [B,G,T]
-    responses for detached float scores [B,G]. Freeze rollout statistics.
-    Standardize scores per prompt (population std + 1e-6).
+    responses. Accept a dict with binary acc and raw score tensors [B,G]
+    (paper: +1 for correct, -1 otherwise), or a single raw score tensor
+    used for both filtering and reward. Freeze rollout statistics.
+    Filter initial and reserve groups on acc alone: keep only nonconstant
+    groups (mixed pass/fail). For a single tensor use raw score variation.
+    For length_window W in [1,T], add clamp((T-W-valid_length)/W, -1, 0)
+    before per-prompt standardization (population std + 1e-6), never
+    for filtering. Zero disables the penalty; reject other W with ValueError.
+    A retained group with tied shaped scores still counts.
     For each epoch use frozen responses and asymmetric PPO token
     clipping [1-eps_low,1+eps_high]. Average over valid tokens of
-    nonconstant groups only. If length_window W is in [1,T], add
-    clamp((T-W-valid_length)/W, -1, 0) before filtering and scaling.
-    Zero disables the penalty. Raise ValueError for any other value.
+    retained groups only.
 
     Fill rejected slots in order from a finite reserve of (prompts,
     verifier) batches with the same P. Each verifier scores its own
@@ -45,7 +50,7 @@ def dapo_step(actor, optimizer, prompt_ids, verify, generator, *,
     forward. Position P-1+t predicts response token t. Preserve the full
     prefix; do not resample or backpropagate through generation.
     Keep old log-probs fixed at generation time, before any updates.
-    Reject nonfinite used verifier scores with ValueError before updating.
+    Reject nonfinite verifier fields or nonbinary dict acc with ValueError.
 
     Models may emit fp16/bf16. Compute probabilities, scores and losses
     in float32. Assume deterministic forwards (dropout disabled).
@@ -79,35 +84,42 @@ def dapo_step(actor, optimizer, prompt_ids, verify, generator, *,
         ids = seq[:, length:].reshape(len(prompts), group_size, max_new_tokens)
         mask = F.pad(ids[..., :-1].eq(0).cumsum(-1), (1, 0)).eq(0)
         old = torch.cat(sampled_logp, dim=1).reshape_as(ids).masked_fill(~mask, 0)
-        scores = verifier(ids, mask).detach().float()
+        result = verifier(ids, mask)
+        if isinstance(result, dict):
+            metric = result["acc"].detach()
+            if not ((metric == 0) | (metric == 1)).all():
+                raise ValueError("Expected binary accuracy")
+            scores = result["score"].detach().float()
+        else:
+            scores = metric = result.detach().float()
         if not torch.isfinite(scores).all():
             raise ValueError("Nonfinite verifier score")
-        if length_window:
-            penalty = (max_new_tokens - length_window - mask.sum(-1)) / length_window
-            scores = scores + penalty.clamp(-1, 0)
-        return ids, mask, old, scores
+        keep = metric.amax(1) != metric.amin(1)
+        return ids, mask, old, scores, keep
 
     with torch.no_grad():
         prompt_ids = prompt_ids.clone()
-        ids, mask, old, scores = (x.clone() for x in collect(prompt_ids, verify))
+        ids, mask, old, scores, keep = (x.clone() for x in collect(prompt_ids, verify))
         batches = iter(reserve)
-        while (scores.amax(1) == scores.amin(1)).any():
+        while not keep.all():
             item = next(batches, None)
             if item is None:
                 break
             prompts, verifier = item
             extra = collect(prompts, verifier)
-            candidates = extra[-1]
-            slots = (scores.amax(1) == scores.amin(1)).nonzero().flatten()
-            keep = (candidates.amax(1) != candidates.amin(1)).nonzero().flatten()[:len(slots)]
-            for dest, src in zip((prompt_ids, ids, mask, old, scores), (prompts, *extra)):
-                dest[slots[:len(keep)]] = src[keep]
+            slots = (~keep).nonzero().flatten()
+            accepted = extra[-1].nonzero().flatten()[:len(slots)]
+            for dest, src in zip((prompt_ids, ids, mask, old, scores, keep), (prompts, *extra)):
+                dest[slots[:len(accepted)]] = src[accepted]
 
         seq = torch.cat((prompt_ids.repeat_interleave(group_size, 0), ids.flatten(0, 1)), 1)
+        active = mask & keep[:, None, None]
+        if length_window:
+            penalty = (max_new_tokens - length_window - mask.sum(-1)) / length_window
+            scores = scores + penalty.clamp(-1, 0)
         std, mean = torch.std_mean(scores, dim=1, correction=0, keepdim=True)
         credit = ((scores - mean) / (std + 1e-6)).unsqueeze(-1)
-        active = mask & (scores.amax(1) != scores.amin(1))[:, None, None]
-        advantages = credit.expand_as(old).masked_fill(~mask, 0)
+        advantages = credit.expand_as(old).masked_fill(~active, 0)
 
     losses = []
     for _ in range(epochs if active.any() else 0):

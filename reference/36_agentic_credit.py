@@ -19,3 +19,17 @@ def gigpo_advantages(returns, anchors, mask, episode_advantages, step_weight, st
             local[task][group] = (outcomes - mean) / (std + std_eps)
     credit = episode_advantages[..., None] + step_weight * local
     return credit.masked_fill(~mask, 0)
+
+
+@torch.no_grad()
+def tree_grpo_advantages(returns, mask, std_eps=1e-6):
+    def standardize(dims):
+        count = mask.sum(dims, keepdim=True).clamp_min(1)
+        # Shift before summing so repeated float32 rewards give exactly zero.
+        origin = returns.masked_fill(~mask, -torch.inf).amax(dims, keepdim=True)
+        shifted = (returns - origin).masked_fill(~mask, 0)
+        centered = (shifted - shifted.sum(dims, keepdim=True) / count).masked_fill(~mask, 0)
+        std = (centered.square().sum(dims, keepdim=True) / count).sqrt()
+        return centered / (std + std_eps)
+
+    return standardize(-1) + standardize((-2, -1))

@@ -92,8 +92,8 @@ class RolloutChecks:
                     else:
                         if algo == 'gspo':
                             ratio = ratio.prod().pow(1 / size)
-                        high = 1.28 if algo == 'dapo' else 1.2
-                        gain = torch.minimum(adv * ratio, adv * ratio.clamp(.8, high))
+                        low, high = {'dapo': (.8, 1.28), 'gspo': (.9997, 1.0004)}.get(algo, (.8, 1.2))
+                        gain = torch.minimum(adv * ratio, adv * ratio.clamp(low, high))
                         denom = {'dr_grpo': 18, 'dapo': mask[0].sum()}.get(algo, 6 * size)
                         loss -= gain.sum() / denom
             if self.loss_key == "loss":

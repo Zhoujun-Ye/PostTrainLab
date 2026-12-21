@@ -14,13 +14,18 @@ def dapo_step(actor, optimizer, prompt_ids, verify, generator, *,
     (max_new_tokens) times using torch.multinomial(probs, 1, generator=generator)
     in prompt-major order, including rows already finished. Include EOS 0
     but mask subsequent draws. Call verify(ids, mask) once on [B,G,T]
-    responses for detached float scores [B,G]. Freeze rollout statistics.
-    Standardize scores per prompt (population std + 1e-6).
+    responses. Accept a dict with binary acc and raw score tensors [B,G]
+    (paper: +1 for correct, -1 otherwise), or a single raw score tensor
+    used for both filtering and reward. Freeze rollout statistics.
+    Filter initial and reserve groups on acc alone: keep only nonconstant
+    groups (mixed pass/fail). For a single tensor use raw score variation.
+    For length_window W in [1,T], add clamp((T-W-valid_length)/W, -1, 0)
+    before per-prompt standardization (population std + 1e-6), never
+    for filtering. Zero disables the penalty; reject other W with ValueError.
+    A retained group with tied shaped scores still counts.
     For each epoch use frozen responses and asymmetric PPO token
     clipping [1-eps_low,1+eps_high]. Average over valid tokens of
-    nonconstant groups only. If length_window W is in [1,T], add
-    clamp((T-W-valid_length)/W, -1, 0) before filtering and scaling.
-    Zero disables the penalty. Raise ValueError for any other value.
+    retained groups only.
 
     Fill rejected slots in order from a finite reserve of (prompts,
     verifier) batches with the same P. Each verifier scores its own
@@ -43,7 +48,7 @@ def dapo_step(actor, optimizer, prompt_ids, verify, generator, *,
     forward. Position P-1+t predicts response token t. Preserve the full
     prefix; do not resample or backpropagate through generation.
     Keep old log-probs fixed at generation time, before any updates.
-    Reject nonfinite used verifier scores with ValueError before updating.
+    Reject nonfinite verifier fields or nonbinary dict acc with ValueError.
 
     Models may emit fp16/bf16. Compute probabilities, scores and losses
     in float32. Assume deterministic forwards (dropout disabled).
