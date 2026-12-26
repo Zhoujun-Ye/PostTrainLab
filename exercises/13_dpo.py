@@ -1,15 +1,40 @@
-"""13. Write the DPO loss for a batch of chosen/rejected pairs."""
+"""13. DPO 偏好损失 / DPO Preference Loss
+
+Tutorial ZH: ../docs/zh/part2-post-training/ch08_dpo.md
+Tutorial EN: ../docs/en/part2-post-training/ch08_dpo.md
+
+概览 / Overview
+    比较策略和参考模型对同一对回答的偏好。
+    Compare how strongly the policy and reference prefer one answer over another.
+
+测试 / Test: POSTTRAINLAB_TARGET=exercises bash run-test 13
+"""
 import torch
 from torch import Tensor
 
 
 def dpo_loss(policy_chosen: Tensor, policy_rejected: Tensor, ref_chosen: Tensor, ref_rejected: Tensor,
              beta: float) -> Tensor:
-    """Return the mean DPO loss, with no label smoothing.
+    """计算成对偏好的平均损失。Compute mean pairwise DPO loss.
 
-    All four inputs are [B] sequence log-probs (sums over response tokens).
-    Compare the policy's preference margin with the frozen reference margin.
-    beta scales this comparison. The result must remain finite for large
-    finite margins, and gradients go only to the two policy inputs.
+    公式与步骤 / Formula & Steps
+        偏好差为优选减拒选。For each model, margin = chosen minus rejected.
+        每对损失 / Pair loss: -log sigmoid(beta * (policy margin - reference margin)).
+
+    参数与形状 / Args & Shapes
+        policy_chosen, policy_rejected, ref_chosen, ref_rejected: [B].
+        每项是回答词元对数概率之和。Each entry sums log-probs over response tokens.
+        beta：缩放两个偏好差之差。Scale the difference between margins.
+
+    返回 / Returns
+        对 B 对回答取平均。Scalar mean over B pairs.
+
+    约束与边界 / Rules & Edge Cases
+        不做标签平滑；仅两个策略输入接收梯度。大幅度有限偏好差下结果仍须有限。
+        No label smoothing. Freeze both reference inputs; only policy inputs
+        receive gradients. Keep the result finite for large finite margins.
+
+    提示 / Hint
+        两个偏好差相等时损失为 log 2。Equal margins give a loss of log 2.
     """
     raise NotImplementedError("TODO 13: dpo_loss")

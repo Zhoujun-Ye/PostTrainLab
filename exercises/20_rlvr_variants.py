@@ -1,61 +1,153 @@
-"""20. Compare DAPO, Dr. GRPO, GSPO and CISPO on fixed rollouts."""
+"""20. RLVR 目标函数变体 / RLVR Objective Variants
+
+Tutorial ZH: [第 10 章](../docs/zh/part2-post-training/ch10_dapo_drgrpo.md)
+Tutorial EN: [Chapter 10](../docs/en/part2-post-training/ch10_dapo_drgrpo.md)
+Tutorial ZH: [第 11 章](../docs/zh/part2-post-training/ch11_gspo.md)
+Tutorial EN: [Chapter 11](../docs/en/part2-post-training/ch11_gspo.md)
+Tutorial ZH: [第 12 章](../docs/zh/part2-post-training/ch12_cispo.md)
+Tutorial EN: [Chapter 12](../docs/en/part2-post-training/ch12_cispo.md)
+
+概览：固定采样结果，比较四种目标的裁剪单位和分母。
+Overview: Compare clipping units and denominators on the same rollouts.
+
+测试 / Test: POSTTRAINLAB_TARGET=exercises bash run-test 20
+"""
 
 from torch import Tensor
 
 
 def informative_groups(passed: Tensor) -> Tensor:
-    """Given bool [B, G], return bool [B] for groups with both pass and fail."""
+    """筛选有对比信号的提示组。 / Identify prompts with contrasting outcomes.
+
+    公式与步骤 / Formula & Steps
+        一组中既有通过也有失败才保留。 / Keep a group iff it has both a pass and a failure.
+
+    参数与形状 / Args & Shapes
+        passed: bool [B,G]，每个提示有 G 次尝试。 / G attempts per prompt.
+
+    返回 / Returns
+        bool [B]，每组一个标记。 / One flag per group.
+
+    约束与边界 / Rules & Edge Cases
+        全对、全错均剔除。 / Reject both unanimous outcomes.
+
+    提示 / Hint
+        沿尝试维判断，不跨提示比较。 / Compare attempts within each prompt.
+    """
     raise NotImplementedError("TODO 20a: DAPO dynamic group filter")
 
 
 def dapo_loss(new: Tensor, old: Tensor, mask: Tensor, advantages: Tensor, keep: Tensor,
               eps_low: float, eps_high: float) -> Tensor:
-    """Inputs: log-probs and bool mask [B, G, T], advantages [B, G], keep [B].
+    """计算 DAPO 词元损失。 / Compute the DAPO token loss.
 
-    Use asymmetric PPO clipping. Average over valid tokens in retained groups
-    (the mask can exclude tool observations). Return a differentiable zero if
-    none remain. In all losses here, only new receives gradients.
+    公式与步骤 / Formula & Steps
+        r = exp(new - old), c = clip(r, 1-eps_low, 1+eps_high).
+        对保留组的有效词元求平均。 / Over active tokens, minimize -mean(min(r*A, c*A)).
+
+    参数与形状 / Args & Shapes
+        new, old: 对数概率 / log-probs [B,G,T]; mask: bool [B,G,T].
+        advantages (A): [B,G]; keep: bool [B]; eps_low, eps_high: 下、上容差 / lower and upper tolerances.
+
+    返回 / Returns
+        标量损失，仅 new 接收梯度。 / Scalar loss; gradients only to new.
+
+    约束与边界 / Rules & Edge Cases
+        无有效词元时返回可微的零。 / Return a differentiable zero if no tokens remain.
+
+    提示 / Hint
+        mask 可排除工具观测；keep 排除整组。 / mask can exclude tool observations; keep gates whole groups.
     """
     raise NotImplementedError("TODO 20b: DAPO token-mean actor loss")
 
 
 def dr_grpo_loss(new: Tensor, old: Tensor, mask: Tensor, rewards: Tensor,
                  clip_eps: float, max_completion_length: int) -> Tensor:
-    """Use [B, G, T] log-probs and bool mask, [B, G] rewards, and symmetric clip.
+    """计算 Dr. GRPO 损失。 / Compute the Dr. GRPO loss.
 
-    Center rewards within each group without dividing by their standard
-    deviation. Use the fixed denominator B*G*max_completion_length, not
-    the actual count of valid tokens. The configured length is >= T.
+    公式与步骤 / Formula & Steps
+        组内中心化，不除以标准差。 / Center rewards per prompt without scaling: A = reward - group mean.
+        r = exp(new - old), c = clip(r, 1-clip_eps, 1+clip_eps).
+        对有效词元求和。 / Sum over valid tokens: -sum(min(r*A, c*A)) / (B*G*max_completion_length).
+
+    参数与形状 / Args & Shapes
+        new, old: 对数概率 / log-probs [B,G,T]; mask: bool [B,G,T]; rewards: [B,G].
+
+    返回 / Returns
+        标量损失，仅 new 接收梯度。 / Scalar loss; gradients only to new.
+
+    约束与边界 / Rules & Edge Cases
+        配置长度至少为 T。 / Require max_completion_length >= T; clip_eps is symmetric (对称裁剪).
+
+    提示 / Hint
+        提前结束不改变分母。 / Early termination changes the numerator, not the denominator.
     """
     raise NotImplementedError("TODO 20c: Dr. GRPO fixed-denominator loss")
 
 
 def gspo_loss(new: Tensor, old: Tensor, mask: Tensor, advantages: Tensor,
               clip_eps: float | tuple[float, float]) -> Tensor:
-    """Inputs: [N, T] log-probs and bool mask, advantages [N].
+    """按回答裁剪 GSPO 比率。 / Clip GSPO ratios per response.
 
-    Every response has a valid token. The sequence ratio is the geometric
-    mean of its valid token ratios. Clip at the sequence level and average
-    over responses. clip_eps is a symmetric tolerance or a (low, high) pair.
+    公式与步骤 / Formula & Steps
+        对有效词元的比率取几何平均。 / Use the geometric mean: r = exp(mean_valid(new - old)).
+        c = clip(r, 1-low, 1+high). 按回答平均 / Average over responses: -mean(min(r*A, c*A)).
+
+    参数与形状 / Args & Shapes
+        new, old: 对数概率 / log-probs [N,T]; mask: bool [N,T]; advantages (A): [N].
+
+    返回 / Returns
+        标量损失，仅 new 接收梯度。 / Scalar loss; gradients only to new.
+
+    约束与边界 / Rules & Edge Cases
+        每条回答至少一个有效词元。clip_eps 可为对称标量或非对称二元组。
+        Each response has a valid token. Use a symmetric scalar or a (low, high) pair.
+
+    提示 / Hint
+        先聚合再裁剪。 / Aggregate before clipping, not after.
     """
     raise NotImplementedError("TODO 20d: GSPO sequence-level actor loss")
 
 
 def cispo_loss(new: Tensor, old: Tensor, mask: Tensor, advantages: Tensor, max_ratio: float) -> Tensor:
-    """Inputs: token-level [N, T] log-probs, advantages and bool mask.
+    """冻结 CISPO 权重。 / Freeze the CISPO importance weights.
 
-    Freeze importance weights after capping them above at max_ratio > 0.
-    Use them in a log-probability policy-gradient loss averaged over valid
-    tokens. At least one token is valid; a capped token still has a gradient.
+    公式与步骤 / Formula & Steps
+        只设上限。 / Cap only from above: w = min(exp(new - old), max_ratio).
+        有效词元上的策略梯度损失 / Policy-gradient loss: -mean_valid(w * advantages * new).
+
+    参数与形状 / Args & Shapes
+        new, old: 对数概率 / log-probs; advantages, bool mask: 均为 / all [N,T].
+
+    返回 / Returns
+        标量损失，仅 new 接收梯度。 / Scalar loss; gradients only to new.
+
+    约束与边界 / Rules & Edge Cases
+        max_ratio > 0，至少一个有效词元。 / At least one token must be valid.
+
+    提示 / Hint
+        截断权重不等于丢弃词元。 / Even capped tokens contribute through the explicit log-prob.
     """
     raise NotImplementedError("TODO 20e: CISPO frozen capped weights")
 
 
 def overlong_penalty(lengths: Tensor, limit: int, window: int) -> Tensor:
-    """Return float penalties with the same shape as integer lengths.
+    """计算软长度惩罚。 / Compute a soft length penalty.
 
-    Zero through limit-window; linear to -1 at limit; saturate beyond it.
-    Raise ValueError unless 0 < window <= limit. The caller adds the
-    penalty to outcomes before computing credit.
+    公式与步骤 / Formula & Steps
+        到 limit-window 为零，随后线性降至 limit 处的 -1，之后保持 -1。
+        Stay at zero through limit-window, fall linearly to -1 at limit, then saturate.
+
+    参数与形状 / Args & Shapes
+        lengths: 任意形状的整数张量 / integer tensor of any shape; limit, window: int.
+
+    返回 / Returns
+        同形状浮点惩罚。 / Floating penalties matching lengths.
+
+    约束与边界 / Rules & Edge Cases
+        仅允许 0 < window <= limit，否则抛出 ValueError。 / Raise ValueError outside this range.
+
+    提示 / Hint
+        调用方在分配优势前加到结果分。 / The caller adds penalties to outcomes before computing credit.
     """
     raise NotImplementedError("TODO 20f: DAPO soft length penalty")

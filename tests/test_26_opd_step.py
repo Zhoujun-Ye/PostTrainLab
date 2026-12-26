@@ -20,8 +20,11 @@ class DistillTests(unittest.TestCase):
                                torch.Generator().manual_seed(7), max_new_tokens=3)
         self.assertEqual(ids.shape, (1, 3))
         self.assertEqual(mask.tolist(), [[True, ids[0, 0] != 0, bool(ids[0, :2].all())]])
-        torch.testing.assert_close(loss, torch.tensor(1.).cosh().log())
-        torch.testing.assert_close(student.weight, torch.tensor([[0., 0.], [-.5, .5]]))
+        actions = ids[mask].float()
+        gaps = torch.tensor(1.).cosh().log() + 1 - 2 * actions
+        torch.testing.assert_close(loss, gaps.mean())
+        grad = (gaps * (.5 - actions)).mean()
+        torch.testing.assert_close(student.weight, torch.tensor([[0., 0.], [-grad, grad]]))
         self.assertFalse(loss.requires_grad)
         self.assertIsNone(teacher.weight.grad)
 
@@ -35,7 +38,7 @@ class DistillTests(unittest.TestCase):
         check_replay(self, teacher, seq, 1, frozen=True)
         targets = teacher.calls[0][2][:, 1:5][mask].log_softmax(-1)
         policy = (student.calls[-1][2][:, 1:5][mask] / .7).log_softmax(-1)
-        torch.testing.assert_close(loss, (policy.exp() * (policy - targets)).sum(-1).mean())
+        torch.testing.assert_close(loss, (policy - targets).gather(1, ids[mask][:, None]).mean())
 
     def test_invalid_sampling_options(self):
         model = TinyLM()

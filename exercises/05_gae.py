@@ -1,28 +1,80 @@
-"""5. Compute GAE advantages and critic targets on a rollout window."""
+"""5. 广义优势估计与多步回报 / GAE and n-Step Returns
+
+教程 / Tutorial:
+    中文: docs/zh/part1-foundations/ch05_nstep_gae.md
+    English: docs/en/part1-foundations/ch05_nstep_gae.md
+
+背景 / Overview:
+    从同一段 rollout 构造优势与 critic 目标，比较固定步长和多步加权的区别。
+    Use one rollout window to compare fixed horizons with the mixture of horizons behind GAE.
+
+验证 / Test:
+    POSTTRAINLAB_TARGET=exercises bash run-test 5
+"""
+
 import torch
 from torch import Tensor
 
 
 def gae(rewards: Tensor, values: Tensor, terminated: Tensor, gamma: float, lam: float) -> tuple[Tensor, Tensor]:
-    """Return (advantages, value_targets), both detached and shaped [B, T].
+    """计算广义优势和价值目标。 / Compute generalized advantages and critic targets.
 
-    rewards and terminated have shape [B, T]; values has shape [B, T+1].
-    terminated is true only on a transition into a real terminal state.
-    At that transition, neither the next value nor later TD errors contribute.
-    A rollout window ending without termination still bootstraps with values
-    at T. There is no padding or mid-window time-limit truncation in this task.
-    Use generalized lambda-return targets for the critic. gamma and lam are
-    in [0, 1]. Do not mix rows or normalize across the batch.
+    公式与步骤 / Formula & Steps:
+        令 c_t 表示未终止，从 A_T = 0 反向递推。
+        Let c_t be 1 on nonterminal transitions and 0 otherwise. Scan backward from A_T = 0:
+        delta_t = r_t + gamma c_t V_{t+1} - V_t
+        A_t = delta_t + gamma lam c_t A_{t+1}.
+
+    参数与形状 / Args & Shapes:
+        - rewards: [B, T] 浮点即时奖励 / floating transition rewards
+        - values: [B, T+1] 浮点状态价值，含窗口末值 / floating state values including the boundary
+        - terminated: bool [B, T] 仅真实终止转移为真 / true only on transitions into terminal states
+        - gamma, lam: float [0, 1] 折扣与迹衰减 / discount and trace decay
+
+    返回 / Returns:
+        (advantages, value_targets)：均为不带梯度的 [B, T]，广义 lambda 回报为 V_t + A_t。
+        Both are detached [B, T]; the critic uses generalized lambda-return targets V_t + A_t.
+
+    约束与边界 / Rules & Edge Cases:
+        终止时排除下一价值和后续 TD 误差；非终止窗口末端仍使用 V_T。
+        Termination excludes both the next value and later TD errors. Bootstrap with
+        V_T at a nonterminal window end.
+        无填充或窗口内限时截断；各行独立，不跨批归一化。
+        No padding or mid-window time-limit truncation. Never mix rows or normalize across the batch.
+
+    提示 / Hint:
+        令 lam 为零检查一步目标。 / What remains of the one-step target when lam is zero?
     """
     raise NotImplementedError("TODO 5: gae")
 
 
 def n_step_returns(rewards: Tensor, values: Tensor, terminated: Tensor,
                    gamma: float, n: int) -> Tensor:
-    """Explicit detached [B,T] targets, same inputs as gae except n replaces lam.
-    Raise ValueError for n < 1.
+    """显式构造多步回报。 / Construct explicit n-step targets.
 
-    Sum up to n discounted rewards starting at each t. Bootstrap from the
-    next value at the horizon or window end, never across termination.
+    公式与步骤 / Formula & Steps:
+        从每个 t 起累加至多 n 个折扣奖励，若未终止则在步长或窗口边界自举。
+        Sum up to n discounted rewards from each t. After h steps, add gamma^h V_{t+h}
+        at the horizon or window end if no terminal transition occurred.
+
+    参数与形状 / Args & Shapes:
+        - rewards: [B, T] 浮点奖励 / floating rewards
+        - values: [B, T+1] 浮点状态价值 / floating state values
+        - terminated: bool [B, T] 真实终止转移 / true terminal transitions
+        - gamma: float [0, 1] 折扣 / discount
+        - n: int 最大步长 / maximum horizon
+
+    返回 / Returns:
+        不带梯度的 [B, T] 价值目标。 / Detached [B, T] value targets.
+
+    约束与边界 / Rules & Edge Cases:
+        n < 1 时抛出 ValueError。保留终止奖励但不跨越终止；n 可以超过剩余窗口。
+        Raise ValueError for n < 1. Include the terminal reward but never bootstrap
+        across it. The horizon may exceed the remaining window.
+        与 GAE 相同，各行独立，无填充或窗口内限时截断。
+        As for GAE, process rows independently without padding or mid-window time limits.
+
+    提示 / Hint:
+        从窗口最后一步开始检查索引。 / Which value follows the last reward in the window?
     """
     raise NotImplementedError("TODO 5: n_step_returns")

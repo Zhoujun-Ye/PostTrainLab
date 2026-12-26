@@ -1,4 +1,15 @@
-"""22. Standalone Dr. GRPO update. Do not import other exercises."""
+"""22. Dr. GRPO 固定分母更新 / Dr. GRPO with a Fixed Denominator
+
+Tutorial ZH: [第 10 章](../docs/zh/part2-post-training/ch10_dapo_drgrpo.md)
+Tutorial EN: [Chapter 10](../docs/en/part2-post-training/ch10_dapo_drgrpo.md)
+
+概览：组内奖励只减均值，损失按预算长度归一化。
+Overview: Center rewards without rescaling and normalize by the token budget.
+独立实现，不导入其他练习。 / Standalone: do not import other exercises.
+
+测试 / Test: POSTTRAINLAB_TARGET=exercises bash run-test 22
+参考解 / Solution: POSTTRAINLAB_TARGET=reference bash run-test 22
+"""
 
 import math
 
@@ -8,35 +19,55 @@ import torch.nn.functional as F
 
 def dr_grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
               group_size, max_new_tokens, temperature=1., epochs=2, clip_eps=.2):
-    """Collect a rollout batch and perform one optimizer step per epoch.
+    """采样后用固定回答训练 Dr. GRPO。 / Train Dr. GRPO on a fixed rollout batch.
 
-    Repeat each row of unpadded prompt_ids [B,P] G=group_size times (G>=2).
-    Deterministic causal models map ids to logits [B*G,L,V]. Draw T
-    (max_new_tokens) times using torch.multinomial(probs, 1, generator=generator)
-    in prompt-major order, including rows already finished. Include EOS 0
-    but mask subsequent draws. Call verify(ids, mask) once on [B,G,T]
-    responses for detached float scores [B,G]. Freeze rollout statistics.
-    Center scores per prompt without scaling. Each epoch minimize
-    negative summed token PPO clipped gain divided by B*G*T.
-    Broadcast each response advantage over its valid tokens.
+    公式与步骤 / Formula & Steps
+        1. 每条提示连续复制 G 次，无梯度自回归采样 T 步。所有行都抽样，包括已结束的行。
+           Repeat each prompt G times in prompt-major order. Draw autoregressively without
+           gradients for T steps, even on finished rows, using
+           torch.multinomial(probs, 1, generator=generator).
+           保留首个 EOS 0，屏蔽后续抽样。 / Include the first EOS 0; mask later draws.
+        2. 每批只调用一次验证器。 / Call verify(ids, mask) once per batch on responses [B,G,T].
+           组内只减均值。 / Center without scaling: A = score - group mean.
+           将回答优势广播到有效词元。 / Broadcast each response advantage to its valid tokens.
+        3. 每轮用完整提示和固定回答做一次可微批量前向，位置 P-1+t 预测回答词元 t。
+           Each epoch, teacher-force the fixed prompt + response in one differentiable
+           batched forward. Preserve the full prefix: position P-1+t predicts response token t.
+           按词元对称裁剪，有效增益之和除以固定预算，而非有效词元数。
+           Use symmetric token clipping: r = exp(new - old), c = clip(r, 1-clip_eps, 1+clip_eps).
+           Loss = -sum_valid(min(r*A, c*A)) / (B*G*T), irrespective of early stops.
+        4. 每次反传前清空梯度，每轮更新一次。 / Clear gradients before each backward;
+           take one optimizer step per epoch.
 
-    Clear gradients before each backward. Return a dict of detached tensors:
-    ids (responses only), mask (bool), old_log_probs and advantages
-    have shape [B,G,T]; zero masked entries except in ids.
-    losses contains the pre-step loss for each epoch, shape [epochs].
-    Raise ValueError if group_size < 2 or max_new_tokens < 1 or epochs < 1.
+    参数与形状 / Args & Shapes
+        prompt_ids: 无填充 / unpadded [B,P]; G = group_size; T = max_new_tokens.
+        actor: 确定性因果模型（关闭 dropout） / deterministic causal model (dropout off),
+        ids -> logits [B*G,L,V]. optimizer 更新 actor；generator 控制采样。
+        optimizer updates the actor; generator drives sampling.
+        new, old: 回放与生成时的词元对数概率 / replay and rollout token log-probs [B,G,T].
+        验证器返回浮点分数 [B,G]，分数不参与反传。
+        Detach the verifier's float scores [B,G].
 
-    Sample autoregressively without gradients. In each epoch, teacher-force
-    the fixed prompt + sampled response in one differentiable batched
-    forward. Position P-1+t predicts response token t. Preserve the full
-    prefix; do not resample or backpropagate through generation.
-    Keep old log-probs fixed at generation time, before any updates.
-    Reject nonfinite used verifier scores with ValueError before updating.
+    返回 / Returns
+        字典内张量均脱离计算图。 / Return a dict of detached tensors:
+        - ids (仅回答 / responses only), mask (bool), old_log_probs, advantages: [B,G,T].
+          除 ids 外，屏蔽位置清零。 / Zero masked entries except in ids.
+        - losses: 每轮更新前的损失 / pre-step losses [epochs].
 
-    Models may emit fp16/bf16. Compute probabilities, scores and losses
-    in float32. Assume deterministic forwards (dropout disabled).
-    Raise ValueError for nonfinite or nonpositive temperature.
-    Divide policy logits by temperature for sampling and replay.
+    约束与边界 / Rules & Edge Cases
+        采样前要求 G >= 2、T >= 1、epochs >= 1，温度必须为有限正数。
+        验证器使用的分数必须有限。违反要求时抛出 ValueError。
+        Before sampling, raise ValueError for G < 2, T < 1, epochs < 1, nonfinite or
+        nonpositive temperature.
+        Before updating, raise ValueError for nonfinite used verifier scores.
+        模型可输出 fp16/bf16；概率、分数、损失用 float32。采样与回放均用 logits 除以温度。
+        Even with fp16/bf16 outputs, compute probabilities, scores and losses in float32.
+        Divide policy logits by temperature in both sampling and replay.
+
+    提示 / Hint
+        生成时即固定旧对数概率，冻结采样统计量。不要重新采样或通过生成过程反传。
+        Freeze rollout statistics, including generation-time old log-probs, before any updates.
+        Never resample between epochs or backpropagate through generation.
     """
     if not math.isfinite(temperature) or temperature <= 0:
         raise ValueError("Expected positive finite temperature")
@@ -61,6 +92,7 @@ def dr_grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
             sampled_logp.append(logits.log_softmax(-1).gather(1, draw))
             seq = torch.cat((seq, draw), dim=1)
         ids = seq[:, length:].reshape(batch, group_size, max_new_tokens)
+        # Count only earlier EOS tokens so the first EOS still contributes.
         mask = F.pad(ids[..., :-1].eq(0).cumsum(-1), (1, 0)).eq(0)
         old = torch.cat(sampled_logp, dim=1).reshape_as(ids).masked_fill(~mask, 0)
         scores = verify(ids, mask).detach().float()
@@ -78,6 +110,7 @@ def dr_grpo_step(actor, optimizer, prompt_ids, verify, generator, *,
         ratio = (new - old).exp()
         clipped = ratio.clamp(1 - clip_eps, 1 + clip_eps)
         gain = torch.minimum(ratio * advantages, clipped * advantages)
+        # Count the full budget, including slots after EOS.
         loss = -gain.sum() / ids.numel()
         losses.append(loss.detach())
         loss.backward()

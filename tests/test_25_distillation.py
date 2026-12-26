@@ -18,6 +18,18 @@ class DistillationTests(unittest.TestCase):
         torch.testing.assert_close(student.grad, torch.tensor([[[.2059898, -.2059898], [0., 0.]]]))
         self.assertIsNone(teacher.grad)
 
+    def test_sampled_reverse_kl_score_gradient(self):
+        student = torch.tensor([[[math.log(3), 0.], [0., 4.]]], requires_grad=True)
+        teacher = torch.zeros_like(student, requires_grad=True)
+        mask = torch.tensor([[True, False]])
+        loss = topic.opd_reverse_kl(student, teacher, mask, ids=torch.tensor([[1, 0]]))
+        gap = math.log(.25 / .5)
+        torch.testing.assert_close(loss, torch.tensor(gap))
+        loss.backward()
+        expected = torch.tensor([[[-.75, .75], [0., 0.]]]) * gap
+        torch.testing.assert_close(student.grad, expected)
+        self.assertIsNone(teacher.grad)
+
     def test_multiteacher_routing_and_action_mask(self):
         old = torch.tensor([[-2., -2.], [-2., -2.]], requires_grad=True)
         teachers = torch.tensor([[[-2., -2.], [-1., -10.]], [[-4., -1.], [-2., -2.]]], requires_grad=True)

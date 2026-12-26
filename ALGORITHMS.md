@@ -50,7 +50,7 @@ distributed sampling loop.
 
 | Exercise | Source | What to compare |
 | --- | --- | --- |
-| 25, 26 | [GKD](https://arxiv.org/pdf/2306.13649), [On-Policy Distillation](https://thinkingmachines.ai/blog/on-policy-distillation/), [MOPD, §3](https://arxiv.org/pdf/2606.30406) | Step 26 minimizes full-vocabulary reverse KL at fixed student prefixes. Exercise 25 also contrasts local sampled log gaps with sequence reward-to-go and routes prompts to frozen teachers. The additive outcome hybrid is a lab composition. |
+| 25, 26 | [GKD](https://arxiv.org/pdf/2306.13649), [On-Policy Distillation](https://thinkingmachines.ai/blog/on-policy-distillation/), [MOPD, §3](https://arxiv.org/pdf/2606.30406) | Step 26 uses sampled-token reverse KL with a detached local advantage at fixed student prefixes. Compare with exact vocabulary KL in 25a (omit ids). Exercise 25 also contrasts local sampled log gaps with sequence reward-to-go and routes prompts to frozen teachers. The additive outcome hybrid is a lab composition. |
 | 27, 28 | [InstructGPT, Eq. 1](https://arxiv.org/pdf/2203.02155), [Llama 2, §3.2.2](https://arxiv.org/html/2307.09288v2) | Bradley-Terry chosen-minus-rejected logits. Only 27 adds optional preference margins and verifier error diagnostics. The reward head reads the last response token itself. |
 | 29, 30 | [TIS](https://www.opt-ml.org/papers/2025/paper116.pdf), [PPO](https://arxiv.org/pdf/1707.06347) | Cap the frozen training/rollout ratio above. Exercise 30 combines that weight with PPO clipping on current/old; it is a composition, not clipping the product. |
 

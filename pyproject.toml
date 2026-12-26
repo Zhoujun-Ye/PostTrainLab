@@ -1,7 +1,7 @@
 [project]
-name = "posttrainlab"
+name = "hello-post-training"
 version = "0.1.0"
-description = "Interview-style PyTorch exercises for LLM reinforcement learning"
+description = "Learn LLM post-training from policy gradients to agentic RL with a textbook and CPU-only PyTorch exercises."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["torch==2.7.1"]
