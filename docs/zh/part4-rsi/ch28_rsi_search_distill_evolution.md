@@ -34,18 +34,18 @@ flowchart TD
 固定题目 $x$，把旧策略简记为 $\pi$。设 $R$ 为二元奖励，$p=\sum_y\pi(y)R(y)>0$。对一个通过的 $y$，按首次成功的位置求和：
 
 $$
-\mathbb P(\text{first pass is }y)=\pi(y)\sum_{j=0}^{N-1}(1-p)^j
+\mathbb{P}(\text{first pass is }y)=\pi(y)\sum_{j=0}^{N-1}(1-p)^j
 =\pi(y)\frac{1-(1-p)^N}{p}.
 $$
 
 除以至少成功一次的概率。尝试上限从条件分布中消失了，却**仍然决定哪些题能进入训练**：
 
 $$
-T_{\mathrm{RS}}(y\mid x)=\frac{\pi(y\mid x)\mathbf 1[R(x,y)=1]}{p(x)},\qquad
+T_{\mathrm{RS}}(y\mid x)=\frac{\pi(y\mid x)\mathbf{1}[R(x,y)=1]}{p(x)},\qquad
 \mu_{\mathrm{solved}}(x)\propto\mu(x)[1-(1-p(x))^N].
 $$
 
-若没有支持（$p=0$），就没有目标。仅为分析，约定这些题保持原策略。其余题因 $R^2=R$，理想条件奖励为 $p/p=1$。所以理想搜索增益为 $\mathbb E_\mu[(1-p)\mathbf 1[p>0]]$。当 $p$ 极小但为正时，理想空间很大，有限预算下却几乎拿不到样本。
+若没有支持（$p=0$），就没有目标。仅为分析，约定这些题保持原策略。其余题因 $R^2=R$，理想条件奖励为 $p/p=1$。所以理想搜索增益为 $\mathbb{E}_\mu[(1-p)\mathbf{1}[p>0]]$。当 $p$ 极小但为正时，理想空间很大，有限预算下却几乎拿不到样本。
 
 面对连续评分，可以用 Gibbs 重加权进行软选择。这里 $\beta$ 是**逆温度**：
 
@@ -57,17 +57,17 @@ $$
 取零时得到 $\pi$。二元奖励下通过的概率质量为 $pe^\beta/(1-p+pe^\beta)$，故 $p>0$ 时让 $\beta$ 趋于无穷就得到拒绝采样分布。对归一化因子求两次导数，就能看出奖励为何不降：
 
 $$
-\mathbb E_{T_\beta}R=\frac{Z'}{Z},\qquad
+\mathbb{E}_ {T_\beta}R=\frac{Z'}{Z},\qquad
 \frac{d}{d\beta}\frac{Z'}{Z}=\frac{Z''}{Z}-\left(\frac{Z'}{Z}\right)^2
-=\operatorname{Var}_{T_\beta}(R)\ge 0.
+=\mathrm{Var}_ {T_\beta}(R)\ge 0.
 $$
 
 再把 $\log(T_\beta/\pi)=\beta R-\log Z$ 分别在两个分布下取期望并相减，得到更实用的恒等式。对 $\beta>0$：
 
 $$
-\mathbb E_{T_\beta}R-\mathbb E_\pi R
-=\frac{D_{\mathrm{KL}}(T_\beta\Vert \pi)+D_{\mathrm{KL}}(\pi\Vert T_\beta)}{\beta}
-\ge\frac{D_{\mathrm{KL}}(T_\beta\Vert \pi)}{\beta}.
+\mathbb{E}_ {T_\beta}R-\mathbb{E}_ {\pi} R
+=\frac{D_{\mathrm{KL}}(T_\beta \parallel \pi)+D_{\mathrm{KL}}(\pi \parallel T_\beta)}{\beta}
+\ge\frac{D_{\mathrm{KL}}(T_\beta \parallel \pi)}{\beta}.
 $$
 
 这里保证的是搜索所用的奖励。Best-of-N 和树搜索也会改变目标分布，却不一定服从这个 Gibbs 公式。
@@ -77,9 +77,9 @@ $$
 固定搜索教师 $T$，在策略族 $\Pi$ 中选择 $q\in\Pi$，最小化：
 
 $$
-\mathbb E_\mu D_{\mathrm{KL}}(T\Vert q)
-=\mathbb E_\mu\sum_y T(y\mid x)\log T(y\mid x)
--\mathbb E_{\mu,T}\log q(y\mid x).
+\mathbb{E}_ {\mu} D_{\mathrm{KL}}(T \parallel q)
+=\mathbb{E}_ {\mu}\sum_y T(y\mid x)\log T(y\mid x)
+-\mathbb{E}_{\mu,T}\log q(y\mid x).
 $$
 
 第一项是教师负熵，不随 $q$ 变化。因此在验证样本上做最大似然（RFT）就是近似前向 KL 投影。OPD 则在学生生成的前缀上查询教师；在线 RLVR 还可以利用新采到的失败轨迹。STaR 可以在给定正确答案后为失败题补推理，练习 38 没有这一步。
@@ -88,14 +88,14 @@ $$
 
 $$
 \left|\sum_y(R-1/2)(T-q)\right|
-\le\frac12\sum_y|T-q|
-=D_{\mathrm{TV}}(T,q)\le\sqrt{D_{\mathrm{KL}}(T\Vert q)/2}.
+\le\frac{1}{2}\sum_y|T-q|
+=D_{\mathrm{TV}}(T,q)\le\sqrt{D_{\mathrm{KL}}(T \parallel q)/2}.
 $$
 
-在**同一个** $\mu$ 下取平均，对凹函数平方根用 Jensen 不等式。记 $\varepsilon=\mathbb E_\mu D_{\mathrm{KL}}(T\Vert q)$、$J(q)=\mathbb E_{\mu,q}R$。加减教师分数：
+在**同一个** $\mu$ 下取平均，对凹函数平方根用 Jensen 不等式。记 $\varepsilon=\mathbb{E}_ {\mu} D_{\mathrm{KL}}(T \parallel q)$、$J(q)=\mathbb{E}_{\mu,q}R$。加减教师分数：
 
 $$
-J(q)-J(\pi)=\underbrace{J(T)-J(\pi)}_{\Delta_{\mathrm{search}}}
+J(q)-J(\pi)=\underbrace{J(T)-J(\pi)}_ {\Delta_{\mathrm{search}}}
 -[J(T)-J(q)]\ge\Delta_{\mathrm{search}}-\sqrt{\varepsilon/2}.
 $$
 
@@ -103,13 +103,13 @@ $$
 
 ### 3. 下一轮继承的是课程、档案库，还是研究能力？
 
-自博弈中，对 $0<\hat p_k(x)<1$ 附近的新题验题、去重，再搜索和拟合，最后与固定题库组对比。小样本试跑零成功并不证明没有支持。验证集别丢掉旧题型。
+自博弈中，对 $0<\hat{p}_k(x)<1$ 附近的新题验题、去重，再搜索和拟合，最后与固定题库组对比。小样本试跑零成功并不证明没有支持。验证集别丢掉旧题型。
 
-在 AlphaEvolve 式档案库里，保存三元组 $(c,s(c),d(c))$：程序、实测适应度、区分生态位的描述符。从 $\mathcal P_t$ 选多样的父代 $B_t$，用 $\pi(\cdot\mid B_t)$ 提议修改，只接纳正确的候选 $\mathcal V_t$。若评分稳定且各生态位保留精英：
+在 AlphaEvolve 式档案库里，保存三元组 $(c,s(c),d(c))$：程序、实测适应度、区分生态位的描述符。从 $\mathcal{P}_t$ 选多样的父代 $B_t$，用 $\pi(\cdot\mid B_t)$ 提议修改，只接纳正确的候选 $\mathcal{V}_t$。若评分稳定且各生态位保留精英：
 
 $$
-\mathcal P_{t+1}=\mathrm{Select}(\mathcal P_t\cup\mathcal V_t),\qquad
-F_{t+1}^*=\max\left(F_t^*,\max_{c\in\mathcal V_t}s(c)\right)\ge F_t^*.
+\mathcal{P}_ {t+1}=\mathrm{Select}(\mathcal{P}_ {t}\cup\mathcal{V}_ {t}),\qquad
+F_{t+1}^{\star}=\max\left(F_t^{\star},\max_{c\in\mathcal{V}_t}s(c)\right)\ge F_t^{\star}.
 $$
 
 没有有效候选就保留旧最优。即使权重冻结也有此保证。用成功的父代与修改配对来训练，是另一项干预。
@@ -140,10 +140,10 @@ POSTTRAINLAB_TARGET=exercises bash run-test 38
 POSTTRAINLAB_TARGET=reference bash run-test 38
 ```
 
-实现 `verified_loss` 时，令 $a_{ij}$ 为布尔通过掩码，$n_i=\sum_j a_{ij}$，$I=\{i:n_i>0\}$。用 `[B,k]` 的 ID 从 `[B,V]` 中取对数概率。保留重复样本：第一题通过三次，第二题通过一次，四个权重分别为 $1/6,1/6,1/6,1/2$。
+实现 `verified_loss` 时，令 $a_{ij}$ 为布尔通过掩码，$n_i=\sum_j a_{ij}$，$I=\lbrace i:n_i>0\rbrace$。用 `[B,k]` 的 ID 从 `[B,V]` 中取对数概率。保留重复样本：第一题通过三次，第二题通过一次，四个权重分别为 $1/6,1/6,1/6,1/2$。
 
 $$
-L=-\frac1{|I|}\sum_{i\in I}\frac1{n_i}\sum_j a_{ij}\log q_\theta(y_{ij}\mid x_i).
+L=-\frac{1}{|I|}\sum_{i\in I}\frac{1}{n_i}\sum_j a_{ij}\log q_\theta(y_{ij}\mid x_i).
 $$
 
 只有 logits 接收梯度。若 $I$ 为空，返回可微的零。`search_distill_round` 的流程如下：

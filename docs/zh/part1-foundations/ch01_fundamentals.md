@@ -86,7 +86,7 @@ $$
 若 $T\le T_{\max}$，即使 $\gamma=1$，上界也只有 $(T_{\max}-t)R_{\max}$。接着对可能的未来取平均，区别在于是否已经指定当前动作：
 
 $$
-V^\pi(s)=\mathbb{E}_\pi[G_t\mid S_t=s],\qquad
+V^\pi(s)=\mathbb{E}_ {\pi}[G_t\mid S_t=s],\qquad
 Q^\pi(s,a)=\mathbb{E}_\pi[G_t\mid S_t=s,A_t=a].
 $$
 

@@ -40,17 +40,17 @@ The first two comparisons can both be positive while the third is negative. And 
 Write the training stack as tasks and trajectories, environment and harness, verifier or search rule, and learner, respectively:
 
 $$
-\mathcal S^{(k)}=(\mathcal D^{(k)},\mathcal E^{(k)},R^{(k)},\mathcal A^{(k)}).
+\mathcal{S}^{(k)}=(\mathcal{D}^{(k)},\mathcal{E}^{(k)},R^{(k)},\mathcal{A}^{(k)}).
 $$
 
-The inner loop computes $\mathrm{RL}(\pi^{(k)};\mathcal S^{(k)})$ with the recipe fixed. In the outer loop, first let the policy upgrade that recipe, then train:
+The inner loop computes $\mathrm{RL}(\pi^{(k)};\mathcal{S}^{(k)})$ with the recipe fixed. In the outer loop, first let the policy upgrade that recipe, then train:
 
 $$
-\mathcal S^{(k+1)}=\mathcal U(\pi^{(k)},\mathcal S^{(k)}),\qquad
-\pi^{(k+1)}=\mathcal F(\pi^{(k)})=\mathrm{RL}(\pi^{(k)};\mathcal S^{(k+1)}).
+\mathcal{S}^{(k+1)}=\mathcal{U}(\pi^{(k)},\mathcal{S}^{(k)}),\qquad
+\pi^{(k+1)}=\mathcal{F}(\pi^{(k)})=\mathrm{RL}(\pi^{(k)};\mathcal{S}^{(k+1)}).
 $$
 
-The shorthand $\mathcal F$ hides stack history. Two copies of the same weights may learn differently from different archives. Freezing the stack freezes the **rules**, not necessarily the realized random rollouts.
+The shorthand $\mathcal{F}$ hides stack history. Two copies of the same weights may learn differently from different archives. Freezing the stack freezes the **rules**, not necessarily the realized random rollouts.
 
 ### Derive the counterfactual
 
@@ -67,8 +67,8 @@ More total gain can simply mean more compute. For the same start and budget defi
 $$
 \eta_k(S)=\frac{f_k(S)-J_k}{C_k},\qquad
 \Delta_{\mathrm{rec}}^{(k)}
-=\eta_k(\mathcal S^{(k+1)})-\eta_k(\mathcal S^{(0)})
-=\frac{f_k(\mathcal S^{(k+1)})-f_k(\mathcal S^{(0)})}{C_k}.
+=\eta_k(\mathcal{S}^{(k+1)})-\eta_k(\mathcal{S}^{(0)})
+=\frac{f_k(\mathcal{S}^{(k+1)})-f_k(\mathcal{S}^{(0)})}{C_k}.
 $$
 
 In the example this is $(6-8)/100=-0.02$ percentage points per unit. With an unchanged stack the population contrast is zero. With a useful upgrade, both learning curves might flatten as tasks saturate; the relevant test is a **sustained positive difference**, not whether each new slope exceeds the previous slope.
@@ -76,18 +76,18 @@ In the example this is $(6-8)/100=-0.02$ percentage points per unit. With an unc
 ### Locate the bottleneck in the gradient
 
 $$
-\hat g^{(k)}=\frac1G\sum_{i=1}^G\sum_{t=1}^{T_i}
-\nabla_\theta\log\pi_\theta(a_{i,t}\mid s_{i,t})\,\hat A_{i,t}.
+\hat{g}^{(k)}=\frac{1}{G}\sum_{i=1}^G\sum_{t=1}^{T_i}
+\nabla_\theta\log\pi_\theta(a_{i,t}\mid s_{i,t})\thinspace\hat{A}_{i,t}.
 $$
 
 1. **Which trajectories enter the sum?** For a binary verifier, write $p=p_k(x)$ for single-try success. Since $R^2=R$, variance is $p-p^2$. In $G$ independent draws the probability of a mixed group is $1-(1-p)^G-p^G$. Even at $p=0.01$, eight draws miss every success about 92.3% of the time. Search can improve trajectories on fixed tasks; self-play can instead propose distinct, valid tasks near the solver's frontier.
-2. **Can the policy see and trust the distinction?** A harness that hides a failed assertion aliases different states. A reward $R=R^*+\delta$ may favor the wrong action even with perfect observations. Replay failures with richer observations or independent grading before increasing sample count.
+2. **Can the policy see and trust the distinction?** A harness that hides a failed assertion aliases different states. A reward $R=R^{\star}+\delta$ may favor the wrong action even with perfect observations. Replay failures with richer observations or independent grading before increasing sample count.
 3. **Where does credit land?** A final score repeated over 100 decisions may bury the one useful edit. Inspect step baselines, advantage variance and sign-specific clipping. Test a proposed estimator, schedule or kernel in isolation before attributing gains to the agent that proposed it.
 
 ## 4. Pitfalls & Practical Insights
 
 > [!WARNING]
-> A uniform group kills the centered outcome term $R_i-\bar R$, not every gradient. An uncentered return can still produce sample noise; a teacher can distinguish two failures.
+> A uniform group kills the centered outcome term $R_i-\bar{R}$, not every gradient. An uncentered return can still produce sample noise; a teacher can distinguish two failures.
 
 > [!TIP]
 > Run paired forks at each checkpoint for the local contrast and a frozen-recipe run from generation zero for the cumulative effect. After the branches diverge, subtracting their final scores no longer isolates a single round. Repeat across seeds.

@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch06_sft_midtraining.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 06 章　Mid-Training、SFT 与后训练评估
+# 第 06 章 · Mid-Training、SFT 与后训练评估
 
 ## 1. 本章导读与核心问题
 
@@ -27,18 +27,18 @@ Mid-Training 仍然预测下一个 token，但会调整位置编码、拉长文�
 固定问题 $x$，令 $C$ 为通过集合，$p=\pi(C\mid x)$，$q=\pi_{\mathrm{ref}}(C\mid x)$，两者均在零和一之间。二元奖励的期望就是 $p$。将回答概率拆成“类别概率 × 类内条件概率”，取对数再求和：
 
 $$
-D_{\mathrm{KL}}(\pi\|\pi_{\mathrm{ref}})
-=D_{\mathrm{KL}}(\mathrm{Bern}(p)\|\mathrm{Bern}(q))
+D_{\mathrm{KL}}(\pi \parallel \pi_{\mathrm{ref}})
+=D_{\mathrm{KL}}(\mathrm{Bern}(p) \parallel \mathrm{Bern}(q))
 +pD_C+(1-p)D_{C^c},
-\qquad D_S=D_{\mathrm{KL}}(\pi(\cdot\mid S)\|\pi_{\mathrm{ref}}(\cdot\mid S)).
+\qquad D_S=D_{\mathrm{KL}}(\pi(\cdot\mid S) \parallel \pi_{\mathrm{ref}}(\cdot\mid S)).
 $$
 
 固定 $p$，最大化 $p-\beta D_{\mathrm{KL}}$ 时，正的 $\beta$ 要求两个类内散度都为零。对剩余的 Bernoulli 项求导，令目标导数为零：
 
 $$
-1-\beta\log\frac{p^*(1-q)}{q(1-p^*)}=0
+1-\beta\log\frac{p^{\star}(1-q)}{q(1-p^{\star})}=0
 \quad\Longrightarrow\quad
-\frac{p^*}{1-p^*}=e^{1/\beta}\frac{q}{1-q}.
+\frac{p^{\star}}{1-p^{\star}}=e^{1/\beta}\frac{q}{1-q}.
 $$
 
 若参考策略在正确解中按 3:1 分配两种写法，精确的无限制序列最优解仍是 3:1。SFT 作为固定参考时，就这样为验证器没说清的行为提供了依据。参数共享和有限采样下没有这项保证。
@@ -49,16 +49,16 @@ $$
 
 $$
 N_\theta=-\sum_t m_t\log\pi_\theta(z_t\mid z_{<t}),\qquad
-\mathcal L_{\mathrm{SFT}}=\mathbb E_{(x,y)\sim\mathcal D_{\mathrm{SFT}}}[N_\theta/L].
+\mathcal{L}_ {\mathrm{SFT}}=\mathbb{E}_ {(x,y)\sim\mathcal{D}_ {\mathrm{SFT}}}[N_\theta/L].
 $$
 
 先去掉长度除数。记示范分布为 $P$，模型为 $Q$。展开 KL Divergence，示范熵不含参数；再将序列概率的乘积取对数，未来 token 的条件概率求和为一，于是固定 $x$ 有
 
 $$
-\mathbb E_P[N_\theta]-\mathcal H(P)
-=D_{\mathrm{KL}}(P\|Q)
-=\sum_t\mathbb E_{h_t\sim d_t^P}
-[D_{\mathrm{KL}}(P(\cdot\mid h_t)\|Q(\cdot\mid h_t))].
+\mathbb{E}_ {P}[N_\theta]-\mathcal{H}(P)
+=D_{\mathrm{KL}}(P \parallel Q)
+=\sum_t\mathbb{E}_ {h_t\sim d_t^P}
+[D_{\mathrm{KL}}(P(\cdot\mid h_t) \parallel Q(\cdot\mid h_t))].
 $$
 
 这既证明序列 MLE 与 forward KL 梯度相同，也解释了 teacher forcing 的盲点：$h_t=(x,y_{<t})$ 来自示范。若模型自己填错工具名，下一步看到的前缀可能从未受过监督。这种 exposure bias 正是让学生自己采样、再给反馈的理由。
@@ -83,7 +83,7 @@ optimizer.step()
 
 $$
 \mathrm{Pass@}k=1-(1-p)^k,\qquad
-\widehat{\mathrm{Pass@}k}=1-\frac{\binom{n-c}{k}}{\binom nk}.
+\widehat{\mathrm{Pass@}k}=1-\frac{\binom{n-c}{k}}{\binom{n}{k}}.
 $$
 
 若 $n=5,c=2,k=3$，只有全错的那一组失败，估计值为 0.9。若前五个解析答案是 `B B A A C`，标准答案 A，Maj@3 却选 B。Maj@k 按众数选答案，不需要验证器帮忙挑。

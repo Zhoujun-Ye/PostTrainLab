@@ -10,7 +10,7 @@ Long answers are expensive to generate. Proximal Policy Optimization (PPO) takes
 
 A token sampled at probability 0.10 now has probability 0.13, so $r=1.3$. With tolerance 0.2, PPO takes the smaller of raw and clipped gains. Cover the last column and predict which updates survive:
 
-| $r$ | $A$ | $rA$ | $\operatorname{clip}(r,0.8,1.2)A$ | Local slope |
+| $r$ | $A$ | $rA$ | $\mathrm{clip}(r,0.8,1.2)A$ | Local slope |
 |---|---|---|---|---|
 | 1.3 | 2 | 2.6 | 2.4 | 0 |
 | 1.3 | -2 | -2.6 | -2.4 | -2 |
@@ -27,22 +27,22 @@ Write $b=\pi_{\theta_{\mathrm{old}}}$ for the frozen rollout policy and $p=\pi_\
 
 $$
 r_t=\frac{p(y_t\mid s_t)}{b(y_t\mid s_t)},\qquad
-\mathbb E_p[f]=\mathbb E_b[r_tf],\qquad
+\mathbb{E}_ {p}[f]=\mathbb{E}_ {b}[r_tf],\qquad
 \nabla_\theta r_t=r_t\nabla_\theta\log p(y_t\mid s_t).
 $$
 
 With a frozen advantage as $f$, the unclipped surrogate gives a ratio-weighted score estimate. Initially $r_t=1$, but correct time weighting and an advantage estimate without gradient bias still matter.
 
-Consider a **new** trajectory with a fixed initial distribution and zero terminal value. Discounted old TD residuals telescope: intermediate values cancel, leaving new return minus old initial value. Writing $\bar A(s)=\sum_a p(a\mid s)A^b(s,a)$ gives
+Consider a **new** trajectory with a fixed initial distribution and zero terminal value. Discounted old TD residuals telescope: intermediate values cancel, leaving new return minus old initial value. Writing $\bar{A}(s)=\sum_a p(a\mid s)A^b(s,a)$ gives
 
 $$
-J(p)-J(b)=\mathbb E_p\left[\sum_{t=0}^{T-1}\gamma^t A^b(s_t,a_t)\right],
+J(p)-J(b)=\mathbb{E}_ {p}\left[\sum_{t=0}^{T-1}\gamma^t A^b(s_t,a_t)\right],
 \quad
-L_b=\sum_t\gamma^t\mathbb E_{s\sim d_t^b}[\bar A(s)].
+L_b=\sum_t\gamma^t\mathbb{E}_{s\sim d_t^b}[\bar{A}(s)].
 $$
 
 $$
-J(p)-J(b)-L_b=\sum_t\gamma^t\sum_s(d_t^p(s)-d_t^b(s))\bar A(s).
+J(p)-J(b)-L_b=\sum_t\gamma^t\sum_s(d_t^p(s)-d_t^b(s))\bar{A}(s).
 $$
 
 Both factors vanish at the rollout policy, so for smooth finite-horizon policies with exact advantages the error is locally second order. If newly common prefixes have worse local advantages, the old batch can be optimistic. There is no observed ratio to clip on a missing prefix.
@@ -50,39 +50,39 @@ Both factors vanish at the rollout policy, so for smooth finite-horizon policies
 One-sided clipping and the joint objective
 
 $$
-F(r,A)=\min(rA,\operatorname{clip}(r,1-\epsilon,1+\epsilon)A).
+F(r,A)=\min(rA,\mathrm{clip}(r,1-\epsilon,1+\epsilon)A).
 $$
 
 Positive advantages give $A\min(r,1+\epsilon)$; negative ones reverse the inequality and give $A\max(r,1-\epsilon)$. The plateau gradient is zero, the active gradient is $rA\nabla_\theta\log p$, and the generalized gradient at a kink is their convex hull. This lower-bounds the unclipped sample gain, not the true return.
 
-The textbook reward-level KL version maximizes this valid-token mean, with $V^*$ denoting a frozen regression target here:
+The textbook reward-level KL version maximizes this valid-token mean, with $V^{\star}$ denoting a frozen regression target here:
 
 $$
-\mathbb E_t[F(r_t,\hat A_t)-c_1(V_\phi(s_t)-V_t^*)^2+c_2\mathcal H(p_t)],
-\qquad V_t^*=V_t^{\mathrm{old}}+A_t^{\mathrm{raw}}.
+\mathbb{E}_ {t}[F(r_t,\hat{A}_ {t})-c_1(V_\phi(s_t)-V_t^{\star})^2+c_2\mathcal{H}(p_t)],
+\qquad V_t^{\star}=V_t^{\mathrm{old}}+A_t^{\mathrm{raw}}.
 $$
 
-The exercises additionally clip the critic: set $v_c=v_0+\operatorname{clip}(v-v_0,-\epsilon,\epsilon)$ and minimize $\tfrac12\max((v-V^*)^2,(v_c-V^*)^2)$. Taking the smaller gain and larger error both discount apparent improvements.
+The exercises additionally clip the critic: set $v_c=v_0+\mathrm{clip}(v-v_0,-\epsilon,\epsilon)$ and minimize $\frac{1}{2}\max((v-V^{\star})^2,(v_c-V^{\star})^2)$. Taking the smaller gain and larger error both discount apparent improvements.
 
-Full-vocabulary entropy $\mathcal H(p)=-\sum_v p(v)\log p(v)$ encourages exploration. Write $g=\nabla_\theta\log p$. Since $\mathbb E_p[g]=\nabla_\theta 1=0$, the product rule gives $\nabla_\theta\mathcal H=-\operatorname{Cov}_p(\log p,g)$. Entropy is task-blind; too much can dilute successful trajectories.
+Full-vocabulary entropy $\mathcal{H}(p)=-\sum_v p(v)\log p(v)$ encourages exploration. Write $g=\nabla_\theta\log p$. Since $\mathbb{E}_ {p}[g]=\nabla_\theta 1=0$, the product rule gives $\nabla_\theta\mathcal{H}=-\mathrm{Cov}_p(\log p,g)$. Entropy is task-blind; too much can dilute successful trajectories.
 
 k1/k2/k3 Estimator: Right value, right gradient?
 
 The reference $q=\pi_{\mathrm{ref}}$ stays fixed across batches. At a fixed prefix with shared positive support, set $u=q/p$ and $\ell=-\log u$:
 
 $$
-k_1=\ell,\qquad k_2=\tfrac12\ell^2,\qquad k_3=u-1-\log u.
+k_1=\ell,\qquad k_2=\frac{1}{2}\ell^2,\qquad k_3=u-1-\log u.
 $$
 
-A draw of $k_1$ can be negative; $k_2$ is a local quadratic approximation. Since $\log u\le u-1$ and $\mathbb E_p[u]=1$, $k_3$ is nonnegative and, like $k_1$, unbiased for the value of $D_{\mathrm{KL}}(p\|q)$. Yet with the draw fixed, $\nabla_\theta u=-ug$, hence
+A draw of $k_1$ can be negative; $k_2$ is a local quadratic approximation. Since $\log u\le u-1$ and $\mathbb{E}_ {p}[u]=1$, $k_3$ is nonnegative and, like $k_1$, unbiased for the value of $D_{\mathrm{KL}}(p \parallel q)$. Yet with the draw fixed, $\nabla_\theta u=-ug$, hence
 
 $$
-\mathbb E_p[\nabla_\theta k_3]=\mathbb E_p[(1-u)g]=-\mathbb E_q[g]
-=\nabla_\theta D_{\mathrm{KL}}(q\|p).
+\mathbb{E}_ {p}[\nabla_\theta k_3]=\mathbb{E}_ {p}[(1-u)g]=-\mathbb{E}_ {q}[g]
+=\nabla_\theta D_{\mathrm{KL}}(q \parallel p).
 $$
 
 $$
-\nabla_\theta D_{\mathrm{KL}}(p\|q)=\mathbb E_p[(\ell+1)g]=\mathbb E_p[\ell g].
+\nabla_\theta D_{\mathrm{KL}}(p \parallel q)=\mathbb{E}_p[(\ell+1)g]=\mathbb{E}_p[\ell g].
 $$
 
 The difference is whether the sampling probabilities are differentiated. Adding $\beta k_3$ directly to the loss gives the first expected gradient on fresh draws. Subtracting $\beta\log(b/q)$ from rollout rewards and freezing them uses a log-ratio as a score weight at collection. Later epochs need reweighting to estimate current action expectations.

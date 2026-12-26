@@ -34,18 +34,18 @@ Suppose three answers A, B, C have probabilities $(0.6,0.3,0.1)$ and only B and 
 Fix $x$, abbreviate the old policy by $\pi$, let $R$ be binary and $p=\sum_y\pi(y)R(y)>0$. For a passing $y$, sum over the position of the first success:
 
 $$
-\mathbb P(\text{first pass is }y)=\pi(y)\sum_{j=0}^{N-1}(1-p)^j
+\mathbb{P}(\text{first pass is }y)=\pi(y)\sum_{j=0}^{N-1}(1-p)^j
 =\pi(y)\frac{1-(1-p)^N}{p}.
 $$
 
 Divide by the probability of any success. The cap disappears from the conditional law, **not** from which prompts reach training:
 
 $$
-T_{\mathrm{RS}}(y\mid x)=\frac{\pi(y\mid x)\mathbf 1[R(x,y)=1]}{p(x)},\qquad
+T_{\mathrm{RS}}(y\mid x)=\frac{\pi(y\mid x)\mathbf{1}[R(x,y)=1]}{p(x)},\qquad
 \mu_{\mathrm{solved}}(x)\propto\mu(x)[1-(1-p(x))^N].
 $$
 
-With no support ($p=0$) there is no target. For analysis only, leave those prompts unchanged. Since $R^2=R$, the ideal conditional reward is $p/p=1$ elsewhere. Thus the ideal search gain is $\mathbb E_\mu[(1-p)\mathbf 1[p>0]]$. Tiny positive $p$ gives a huge ideal gap but almost no finite-budget data.
+With no support ($p=0$) there is no target. For analysis only, leave those prompts unchanged. Since $R^2=R$, the ideal conditional reward is $p/p=1$ elsewhere. Thus the ideal search gain is $\mathbb{E}_\mu[(1-p)\mathbf{1}[p>0]]$. Tiny positive $p$ gives a huge ideal gap but almost no finite-budget data.
 
 For graded rewards, a soft alternative is the Gibbs tilt. Here $\beta$ is **inverse temperature**:
 
@@ -57,17 +57,17 @@ $$
 At zero we recover $\pi$. For binary rewards the passing mass is $pe^\beta/(1-p+pe^\beta)$, so the large-$\beta$ limit recovers rejection sampling when $p>0$. To see why reward improves, differentiate the normalizer twice:
 
 $$
-\mathbb E_{T_\beta}R=\frac{Z'}{Z},\qquad
+\mathbb{E}_ {T_\beta}R=\frac{Z'}{Z},\qquad
 \frac{d}{d\beta}\frac{Z'}{Z}=\frac{Z''}{Z}-\left(\frac{Z'}{Z}\right)^2
-=\operatorname{Var}_{T_\beta}(R)\ge 0.
+=\mathrm{Var}_ {T_\beta}(R)\ge 0.
 $$
 
 An even more useful identity follows by averaging $\log(T_\beta/\pi)=\beta R-\log Z$ under both distributions and subtracting. For $\beta>0$:
 
 $$
-\mathbb E_{T_\beta}R-\mathbb E_\pi R
-=\frac{D_{\mathrm{KL}}(T_\beta\Vert \pi)+D_{\mathrm{KL}}(\pi\Vert T_\beta)}{\beta}
-\ge\frac{D_{\mathrm{KL}}(T_\beta\Vert \pi)}{\beta}.
+\mathbb{E}_ {T_\beta}R-\mathbb{E}_ {\pi} R
+=\frac{D_{\mathrm{KL}}(T_\beta \parallel \pi)+D_{\mathrm{KL}}(\pi \parallel T_\beta)}{\beta}
+\ge\frac{D_{\mathrm{KL}}(T_\beta \parallel \pi)}{\beta}.
 $$
 
 This is about the reward used for search. Best-of-N and tree search also change the target but need not follow this Gibbs law.
@@ -77,9 +77,9 @@ This is about the reward used for search. Best-of-N and tree search also change 
 Freeze the search teacher $T$. Project onto the policy class $\Pi$ by minimizing over $q\in\Pi$:
 
 $$
-\mathbb E_\mu D_{\mathrm{KL}}(T\Vert q)
-=\mathbb E_\mu\sum_y T(y\mid x)\log T(y\mid x)
--\mathbb E_{\mu,T}\log q(y\mid x).
+\mathbb{E}_ {\mu} D_{\mathrm{KL}}(T \parallel q)
+=\mathbb{E}_ {\mu}\sum_y T(y\mid x)\log T(y\mid x)
+-\mathbb{E}_{\mu,T}\log q(y\mid x).
 $$
 
 The first term is negative teacher entropy, constant in $q$. Hence maximum likelihood on verified samples approximates forward-KL projection (RFT). OPD instead queries a teacher along student prefixes; online RLVR can use fresh failures as well as successes. STaR can rationalize failed attempts given the correct answer; Exercise 38 does not.
@@ -88,14 +88,14 @@ How much reward can the fitted student lose? For $0\le R\le1$, subtract $1/2$ be
 
 $$
 \left|\sum_y(R-1/2)(T-q)\right|
-\le\frac12\sum_y|T-q|
-=D_{\mathrm{TV}}(T,q)\le\sqrt{D_{\mathrm{KL}}(T\Vert q)/2}.
+\le\frac{1}{2}\sum_y|T-q|
+=D_{\mathrm{TV}}(T,q)\le\sqrt{D_{\mathrm{KL}}(T \parallel q)/2}.
 $$
 
-Average over the **same** $\mu$ and apply Jensen to the concave square root. Write $\varepsilon=\mathbb E_\mu D_{\mathrm{KL}}(T\Vert q)$ and $J(q)=\mathbb E_{\mu,q}R$. Add and subtract the teacher score:
+Average over the **same** $\mu$ and apply Jensen to the concave square root. Write $\varepsilon=\mathbb{E}_ {\mu} D_{\mathrm{KL}}(T \parallel q)$ and $J(q)=\mathbb{E}_{\mu,q}R$. Add and subtract the teacher score:
 
 $$
-J(q)-J(\pi)=\underbrace{J(T)-J(\pi)}_{\Delta_{\mathrm{search}}}
+J(q)-J(\pi)=\underbrace{J(T)-J(\pi)}_ {\Delta_{\mathrm{search}}}
 -[J(T)-J(q)]\ge\Delta_{\mathrm{search}}-\sqrt{\varepsilon/2}.
 $$
 
@@ -103,13 +103,13 @@ A gap of 0.12 and residual KL of 0.02 nats guarantee at least 0.02 gain under th
 
 ### 3. What persists: curriculum, archive or researcher?
 
-In self-play, validate and deduplicate proposed tasks near $0<\hat p_k(x)<1$, search them, fit verified targets, then compare with a fixed-pool run. A measured zero in a small pilot is not proof of zero support. Keep old task families in validation.
+In self-play, validate and deduplicate proposed tasks near $0<\hat{p}_k(x)<1$, search them, fit verified targets, then compare with a fixed-pool run. A measured zero in a small pilot is not proof of zero support. Keep old task families in validation.
 
-In an AlphaEvolve-style archive, store triples $(c,s(c),d(c))$: program, measured fitness and niche descriptor. Sample diverse parents $B_t$ from $\mathcal P_t$, propose edits from $\pi(\cdot\mid B_t)$, and admit only correct edits $\mathcal V_t$. With stable scores and elitism in each niche:
+In an AlphaEvolve-style archive, store triples $(c,s(c),d(c))$: program, measured fitness and niche descriptor. Sample diverse parents $B_t$ from $\mathcal{P}_t$, propose edits from $\pi(\cdot\mid B_t)$, and admit only correct edits $\mathcal{V}_t$. With stable scores and elitism in each niche:
 
 $$
-\mathcal P_{t+1}=\mathrm{Select}(\mathcal P_t\cup\mathcal V_t),\qquad
-F_{t+1}^*=\max\left(F_t^*,\max_{c\in\mathcal V_t}s(c)\right)\ge F_t^*.
+\mathcal{P}_ {t+1}=\mathrm{Select}(\mathcal{P}_ {t}\cup\mathcal{V}_ {t}),\qquad
+F_{t+1}^{\star}=\max\left(F_t^{\star},\max_{c\in\mathcal{V}_t}s(c)\right)\ge F_t^{\star}.
 $$
 
 An empty valid set keeps the old best. Even frozen weights enjoy this guarantee. Training on successful parent-edit pairs is a separate intervention.
@@ -140,10 +140,10 @@ POSTTRAINLAB_TARGET=exercises bash run-test 38
 POSTTRAINLAB_TARGET=reference bash run-test 38
 ```
 
-For `verified_loss`, let $a_{ij}$ be the Boolean acceptance mask, $n_i=\sum_j a_{ij}$ and $I=\{i:n_i>0\}$. Gather log probabilities from `[B,V]` using `[B,k]` IDs. Keep duplicates: three passes on one prompt and one on another get weights $1/6,1/6,1/6,1/2$.
+For `verified_loss`, let $a_{ij}$ be the Boolean acceptance mask, $n_i=\sum_j a_{ij}$ and $I=\lbrace i:n_i>0\rbrace$. Gather log probabilities from `[B,V]` using `[B,k]` IDs. Keep duplicates: three passes on one prompt and one on another get weights $1/6,1/6,1/6,1/2$.
 
 $$
-L=-\frac1{|I|}\sum_{i\in I}\frac1{n_i}\sum_j a_{ij}\log q_\theta(y_{ij}\mid x_i).
+L=-\frac{1}{|I|}\sum_{i\in I}\frac{1}{n_i}\sum_j a_{ij}\log q_\theta(y_{ij}\mid x_i).
 $$
 
 Only logits receive gradients. For empty $I$ return a differentiable zero. In `search_distill_round`:

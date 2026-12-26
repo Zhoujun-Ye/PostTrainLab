@@ -1,6 +1,6 @@
 [简体中文](../../zh/part1-foundations/ch01_fundamentals.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# 01 · Reinforcement Learning Fundamentals
+# Chapter 01 · Reinforcement Learning Fundamentals
 
 ## Overview & Core Question
 
@@ -86,7 +86,7 @@ $$
 For $T\le T_{\max}$, even at $\gamma=1$ the bound is $(T_{\max}-t)R_{\max}$. Now average over possible futures, first before and then after fixing the action:
 
 $$
-V^\pi(s)=\mathbb{E}_\pi[G_t\mid S_t=s],\qquad
+V^\pi(s)=\mathbb{E}_ {\pi}[G_t\mid S_t=s],\qquad
 Q^\pi(s,a)=\mathbb{E}_\pi[G_t\mid S_t=s,A_t=a].
 $$
 

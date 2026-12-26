@@ -1,6 +1,6 @@
 [简体中文](../../zh/part3-agentic-rl/ch19_agentic_environments.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# Chapter 19: Interactive Environments and Verifiable Tasks
+# Chapter 19 · Interactive Environments and Verifiable Tasks
 
 ## 1. Overview & Core Question
 
@@ -32,8 +32,8 @@ OS and tools | GUI, API, SQL | Database, DOM or file diff | Recover without side
 ### Five contracts
 
 $$
-\mathcal I=(x,s_0^{\mathrm{env}},\mathcal T_{\mathcal E},
-\mathcal O_{\mathcal E},V),\qquad V(s_T^{\mathrm{env}},\tau)\in\{0,1\}.
+\mathcal{I}=(x,s_0^{\mathrm{env}},\mathcal{T}_ {\mathcal{E}},
+\mathcal{O}_{\mathcal{E}},V),\qquad V(s_T^{\mathrm{env}},\tau)\in\lbrace0,1\rbrace.
 $$
 
 The instruction and snapshot fix the starting problem. The transition kernel describes what changes; the observation kernel describes what is revealed. They need not coincide: a database write can succeed even if the reply times out.
@@ -45,30 +45,30 @@ The instruction and snapshot fix the starting problem. The transition kernel des
 5. Give tools information absent from the prompt that can change the best action. A query that just echoes the prompt teaches little about when to investigate.
 
 $$
-\mathcal T_{\mathcal E}((s')^{\mathrm{ver}}=s^{\mathrm{ver}}\mid s,a)=1
-\qquad \forall a\in\mathcal A.
+\mathcal{T}_{\mathcal{E}}((s')^{\mathrm{ver}}=s^{\mathrm{ver}}\mid s,a)=1
+\qquad \forall a\in\mathcal{A}.
 $$
 
 ### What noisy grading does to the gradient
 
-Assume error rates depend only on true binary success $R^*$: a false negative with probability $\alpha$, a false positive with probability $\beta$. Conditioning on the trajectory gives two cases in one line:
+Assume error rates depend only on true binary success $R^{\star}$: a false negative with probability $\alpha$, a false positive with probability $\beta$. Conditioning on the trajectory gives two cases in one line:
 
 $$
-q=\mathbb E[\tilde R\mid\tau]=(1-\alpha)R^*+\beta(1-R^*)
-=(1-\alpha-\beta)R^*+\beta.
+q=\mathbb{E}[\tilde{R}\mid\tau]=(1-\alpha)R^{\star}+\beta(1-R^{\star})
+=(1-\alpha-\beta)R^{\star}+\beta.
 $$
 
 For $S=\nabla_\theta\log P_\theta(\tau\mid x)$, the score has mean zero because $\sum_\tau\nabla_\theta P_\theta(\tau\mid x)=\nabla_\theta 1$. Average over grader randomness first:
 
 $$
-\mathbb E[\tilde R S]=\mathbb E[qS]
-=(1-\alpha-\beta)\nabla_\theta J^*+\beta\mathbb E[S]
-=(1-\alpha-\beta)\nabla_\theta J^*.
+\mathbb{E}[\tilde{R} S]=\mathbb{E}[qS]
+=(1-\alpha-\beta)\nabla_\theta J^{\star}+\beta\mathbb{E}[S]
+=(1-\alpha-\beta)\nabla_\theta J^{\star}.
 $$
 
 $$
-\mathrm{Var}(\tilde R\mid\tau)=q(1-q)
-=\alpha(1-\alpha)R^*+\beta(1-\beta)(1-R^*).
+\mathrm{Var}(\tilde{R}\mid\tau)=q(1-q)
+=\alpha(1-\alpha)R^{\star}+\beta(1-\beta)(1-R^{\star}).
 $$
 
 At $\alpha=0.2,\beta=0.1$, a true pass-rate improvement from 0.4 to 0.6 appears as 0.38 to 0.52. The gap shrinks to 70% while individual grades still fluctuate. At $\alpha+\beta=1$ the signal disappears; above one the direction reverses.

@@ -31,7 +31,7 @@ MC return            1       1       1
 对完整的 on-policy 轨迹，$G_t$ 的条件均值是 $V^\pi(S_t)$。用平方误差就能学这个均值，因为 $\mathbb{E}[(v-G_t)^2/2\mid S_t]$ 对 $v$ 的导数是 $v-\mathbb{E}[G_t\mid S_t]$。对所有前缀拟合，得到
 
 $$
-\mathcal L_{\mathrm{MC}}(\phi)=\frac12\mathbb E_{\tau\sim\pi}
+\mathcal{L}_ {\mathrm{MC}}(\phi)=\frac{1}{2}\mathbb{E}_ {\tau\sim\pi}
 \left[\sum_{t=1}^T(V_\phi(S_t)-G_t)^2\right].
 $$
 
@@ -44,27 +44,27 @@ $$
 比较两种目标时，固定 $S_t=s$，记 $\mu=\mathbb{E}[Y\mid s]$。把 $Y-V^\pi(s)$ 拆作 $Y-\mu$ 和 $\mu-V^\pi(s)$，平方展开后交叉项均值为零，得到
 
 $$
-\mathbb E[(Y-V^\pi(s))^2\mid s]
-=\operatorname{Var}(Y\mid s)+(\mu-V^\pi(s))^2.
+\mathbb{E}[(Y-V^\pi(s))^2\mid s]
+=\mathrm{Var}(Y\mid s)+(\mu-V^\pi(s))^2.
 $$
 
 MC 没有偏差，却要承受后面所有随机决策的波动。TD 只用这一步采到的奖励和后继状态，通常能降低噪声。代价是什么？令 $e=V_\phi-V^\pi$，代入后精确的 Bellman 项抵消：
 
 $$
-\mathbb E[Y_t\mid s]-V^\pi(s)
-=\mathbb E[r_t+\gamma V^\pi(S_{t+1})\mid s]-V^\pi(s)
-+\gamma\mathbb E[e(S_{t+1})\mid s]
-=\gamma\mathbb E[e(S_{t+1})\mid s].
+\mathbb{E}[Y_t\mid s]-V^\pi(s)
+=\mathbb{E}[r_t+\gamma V^\pi(S_{t+1})\mid s]-V^\pi(s)
++\gamma\mathbb{E}[e(S_{t+1})\mid s]
+=\gamma\mathbb{E}[e(S_{t+1})\mid s].
 $$
 
 偏差平方要先对误差**求均值再平方**，而非先平方再平均。后继状态的误差可能正负抵消，让当前状态的平均预测很准，却仍会误导动作选择。
 
 ### 到底对哪一边求导
 
-半梯度 TD 在本次更新中冻结目标。由于 $\nabla_\phi\operatorname{sg}[Y_t]=0$，链式法则给出
+半梯度 TD 在本次更新中冻结目标。由于 $\nabla_\phi\mathrm{sg}[Y_t]=0$，链式法则给出
 
 $$
-L_{\mathrm{TD}}=\tfrac12(\operatorname{sg}[Y_t]-V_t)^2,\quad
+L_{\mathrm{TD}}=\frac{1}{2}(\mathrm{sg}[Y_t]-V_t)^2,\quad
 \nabla_\phi L_{\mathrm{TD}}=-\delta_t^V\nabla_\phi V_t,\quad
 \phi\gets\phi+\alpha_v\delta_t^V\nabla_\phi V_t.
 $$
@@ -72,28 +72,28 @@ $$
 正的 TD Error 会拉高当前预测，不会沿着目标分支反向压低下一步预测。半梯度法在可表示的函数范围内追求 Bellman 回推的一致性（投影不动点）。另一个目标是最小化 Bellman 残差均方，它要求**先平均再平方**：
 
 $$
-L_{\mathrm{BR}}=\tfrac12\mathbb E[(\mathbb E[\delta_t^V\mid S_t])^2].
+L_{\mathrm{BR}}=\frac{1}{2}\mathbb{E}[(\mathbb{E}[\delta_t^V\mid S_t])^2].
 $$
 
 固定采样策略，记 $D_t=\nabla_\phi V_t$，$\delta=\delta_t^V$。对条件均值求导，会出现两个条件均值的乘积：
 
 $$
-\nabla_\phi L_{\mathrm{BR}}=\mathbb E\left[
-\mathbb E[\delta\mid S_t](\gamma\mathbb E[D_{t+1}\mid S_t]-D_t)\right].
+\nabla_\phi L_{\mathrm{BR}}=\mathbb{E}\left[
+\mathbb{E}[\delta\mid S_t](\gamma\mathbb{E}[D_{t+1}\mid S_t]-D_t)\right].
 $$
 
 若直接去掉停止梯度，单样本导数为 $\delta(\gamma D_{t+1}-D_t)$。把乘积的条件期望拆成均值乘积与协方差之和：
 
 $$
-\mathbb E[\nabla_\phi(\delta^2/2)]-\nabla_\phi L_{\mathrm{BR}}
-=\gamma\mathbb E[\operatorname{Cov}(\delta,D_{t+1}\mid S_t)].
+\mathbb{E}[\nabla_\phi(\delta^2/2)]-\nabla_\phi L_{\mathrm{BR}}
+=\gamma\mathbb{E}[\mathrm{Cov}(\delta,D_{t+1}\mid S_t)].
 $$
 
 这就是双重采样（double sampling）问题。若从同一前缀独立采两次下一步，分别估计两个因子，就能消掉这项协方差。拼接是确定的还不够，因为抽到的 token 仍然是随机的。
 
 ### 控制：到底在学习谁的后续行为
 
-精确策略迭代先求 $Q^\pi$，再令 $\pi'$ 贪心选动作。因为 $(\mathcal T^{\pi'}V^\pi)(s)=\max_a Q^\pi(s,a)\ge V^\pi(s)$，算子的单调性让反复回推保持这个不等式。在有限折扣 MDP 中取极限，得到 $V^{\pi'}\ge V^\pi$。价值迭代则每做一次最优回推就重新贪心选择。
+精确策略迭代先求 $Q^\pi$，再令 $\pi'$ 贪心选动作。因为 $(\mathcal{T}^{\pi'}V^\pi)(s)=\max_a Q^\pi(s,a)\ge V^\pi(s)$，算子的单调性让反复回推保持这个不等式。在有限折扣 MDP 中取极限，得到 $V^{\pi'}\ge V^\pi$。价值迭代则每做一次最优回推就重新贪心选择。
 
 用样本更新时，统一写成 $Q(s,a)\gets Q(s,a)+\alpha[Y-Q(s,a)]$。若后继 $s'$ 未终止，目标决定了我们在评估哪种策略：
 
@@ -116,12 +116,12 @@ $$
 **优势估计定理。** 若 Critic 精确，固定状态和动作，TD 误差前两项的条件均值就是 $Q^\pi$ 的一步展开：
 
 $$
-\mathbb E[\delta_t^V\mid s,a]
+\mathbb{E}[\delta_t^V\mid s,a]
 =r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^\pi(s')-V^\pi(s)
 =Q^\pi(s,a)-V^\pi(s)=A^\pi(s,a).
 $$
 
-条件期望内 $g_t=\nabla_\theta\log\pi_\theta(A_t\mid S_t)$ 已经确定，所以 $\mathbb E[g_t\delta_t^V]=\mathbb E[g_t A^\pi(S_t,A_t)]$。这样，同一个残差可以用两次，配上不同的导数：
+条件期望内 $g_t=\nabla_\theta\log\pi_\theta(A_t\mid S_t)$ 已经确定，所以 $\mathbb{E}[g_t\delta_t^V]=\mathbb{E}[g_t A^\pi(S_t,A_t)]$。这样，同一个残差可以用两次，配上不同的导数：
 
 ```text
 repeat:
@@ -140,13 +140,13 @@ repeat:
 ## 常见陷阱与工程洞察
 
 > [!WARNING]
-> **Critic 不准会让 Actor 更新有偏。** 条件优势偏差是 $\gamma\mathbb E[e(S_{t+1})\mid s,a]-e(s)$。当前误差相当于与动作无关的基线，乘 score 后取期望会消失。后继误差却可能随 token 而变，因而保留下来。第 05 章将把自举点往后移。
+> **Critic 不准会让 Actor 更新有偏。** 条件优势偏差是 $\gamma\mathbb{E}[e(S_{t+1})\mid s,a]-e(s)$。当前误差相当于与动作无关的基线，乘 score 后取期望会消失。后继误差却可能随 token 而变，因而保留下来。第 05 章将把自举点往后移。
 
 > [!TIP]
 > 稀疏奖励且 $\gamma=1$ 时，非终止步的误差就是 $V_{t+1}-V_t$。检查两者是否对应相邻前缀，别把写完 token 后的预测值用了两遍。
 
 > [!WARNING]
-> 对带噪声的估计取最大，会偏爱碰巧高估的动作：$\mathbb E[\max_b\widehat Q_b]\ge\max_b\mathbb E[\widehat Q_b]$。固定数据集里缺少覆盖的动作可能一直得不到纠正。同理，多次续写取平均估计的是 Actor 的价值，挑最好的一次衡量的是搜索能力。即使完美拟合后者，也可能高估单次生成的表现。
+> 对带噪声的估计取最大，会偏爱碰巧高估的动作：$\mathbb{E}[\max_b\widehat{Q}_b]\ge\max_b\mathbb{E}[\widehat{Q}_b]$。固定数据集里缺少覆盖的动作可能一直得不到纠正。同理，多次续写取平均估计的是 Actor 的价值，挑最好的一次衡量的是搜索能力。即使完美拟合后者，也可能高估单次生成的表现。
 
 ## 动手练习与自测
 

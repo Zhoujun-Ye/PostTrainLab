@@ -1,6 +1,6 @@
 [简体中文](../../zh/part2-post-training/ch14_mopd.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# Chapter 14: Multi-Teacher On-Policy Distillation (MOPD)
+# Chapter 14 · Multi-Teacher On-Policy Distillation (MOPD)
 
 ## 1. Overview & Core Question
 
@@ -26,15 +26,15 @@ Take one rollout each. Average within responses first and each gets half the wei
 Draw tasks from $P(x,d)=P(d)P(x\mid d)$. Freeze each specialist $q_d$ and let the student $p=\pi_\theta$ generate the completion. Total expectation gives
 
 $$
-\mathcal L_d=\mathbb E_{x\mid d}D_{\mathrm{KL}}(p(\cdot\mid x)\|q_d(\cdot\mid x)),\qquad
-\mathcal L=\sum_{d=1}^M P(d)\mathcal L_d.
+\mathcal{L}_ {d}=\mathbb{E}_ {x\mid d}D_{\mathrm{KL}}(p(\cdot\mid x) \parallel q_d(\cdot\mid x)),\qquad
+\mathcal{L}=\sum_{d=1}^M P(d)\mathcal{L}_d.
 $$
 
 With fixed mixture and within-domain sampling, differentiate term by term. Reuse $S_t=\nabla_\theta\log p(y_t\mid h_t)$ and set $r_u^{(d)}=\log q_d(y_u\mid h_u)-\log p(y_u\mid h_u)$. The minus sign comes from minimizing positive KL:
 
 $$
-\nabla_\theta\mathcal L
-=-\sum_d P(d)\mathbb E_{x\mid d,\,y\sim p}
+\nabla_\theta\mathcal{L}
+=-\sum_d P(d)\mathbb{E}_ {x\mid d,\thinspace y\sim p}
 \left[\sum_t S_t\sum_{u=t}^{|y|} r_u^{(d)}\right].
 $$
 
@@ -52,20 +52,20 @@ zero non-actions; use A in the local ascent surrogate
 Let $g_{it}$ be a per-action loss gradient, $L_i>0$ the valid length and $H_i=\sum_t g_{it}$. We are comparing reductions, not claiming both estimate the original sequence objective without bias.
 
 $$
-\hat G_{\mathrm{seq}}=\frac1N\sum_i\frac{H_i}{L_i},
+\hat{G}_ {\mathrm{seq}}=\frac{1}{N}\sum_i\frac{H_i}{L_i},
 \qquad
-\mathbb E[\hat G_{\mathrm{seq}}]=\sum_d P(d)\mathbb E[H_i/L_i\mid d].
+\mathbb{E}[\hat{G}_{\mathrm{seq}}]=\sum_d P(d)\mathbb{E}[H_i/L_i\mid d].
 $$
 
-Token averaging is a ratio of random sums. Define $\bar L_d=\mathbb E[L_i\mid d]$ and $\bar g_d=\mathbb E[H_i\mid d]/\bar L_d$. For i.i.d. samples with finite means, divide both sums by N and apply the law of large numbers:
+Token averaging is a ratio of random sums. Define $\bar{L}_d=\mathbb{E}[L_i\mid d]$ and $\bar{g}_d=\mathbb{E}[H_i\mid d]/\bar{L}_d$. For i.i.d. samples with finite means, divide both sums by N and apply the law of large numbers:
 
 $$
-\hat G_{\mathrm{tok}}=\frac{\sum_i H_i/N}{\sum_i L_i/N}
+\hat{G}_{\mathrm{tok}}=\frac{\sum_i H_i/N}{\sum_i L_i/N}
 \xrightarrow{p}\sum_d
-\frac{P(d)\bar L_d}{\sum_j P(j)\bar L_j}\bar g_d.
+\frac{P(d)\bar{L}_d}{\sum_j P(j)\bar{L}_j}\bar{g}_d.
 $$
 
-Each domain's sampling share is multiplied by its mean length relative to the overall mean. If length tracks difficulty, even within a domain $\mathbb E[H_i/L_i\mid d]$ may differ from $\bar g_d$. Adjusting domain shares alone cannot remove within-domain length weighting.
+Each domain's sampling share is multiplied by its mean length relative to the overall mean. If length tracks difficulty, even within a domain $\mathbb{E}[H_i/L_i\mid d]$ may differ from $\bar{g}_d$. Adjusting domain shares alone cannot remove within-domain length weighting.
 
 ## 4. Pitfalls & Practical Insights
 
@@ -73,7 +73,7 @@ Each domain's sampling share is multiplied by its mean length relative to the ov
 > Routing is not averaging. Suppose specialists give log-probs −1 and −7 and the old student gives −3. Selecting the first yields +2; averaging log-probs yields −1, reversing the update.
 
 > [!TIP]
-> Track valid lengths, gaps and gradient norms by domain. Larger initial gaps can raise variance. If $\nabla\mathcal L_a^\top\nabla\mathcal L_b<0$, a small descent step on a increases b's loss to first order. Test problems requiring both math and code alongside single-domain benchmarks.
+> Track valid lengths, gaps and gradient norms by domain. Larger initial gaps can raise variance. If $\nabla\mathcal{L}_a^\top\nabla\mathcal{L}_b<0$, a small descent step on a increases b's loss to first order. Test problems requiring both math and code alongside single-domain benchmarks.
 
 > [!NOTE]
 > Include specialist training in total FLOPs. In the study cited below, external teachers did not consistently beat direct GRPO at matched total compute; reusing the student's GRPO checkpoints improved efficiency within distillation. Those are different accounting boundaries.

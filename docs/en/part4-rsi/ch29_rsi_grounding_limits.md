@@ -22,31 +22,31 @@ flowchart TD
     F --> H
 ```
 
-Only $90/189\approx47.6\%$ of accepted samples are correct. Drawing ten times as many from the same distribution multiplies both counts; it does not fix precision. The ten missed solutions matter too: if they use a rare valid strategy, the next model may never see it.
+Only $90/189\approx47.6$% of accepted samples are correct. Drawing ten times as many from the same distribution multiplies both counts; it does not fix precision. The ten missed solutions matter too: if they use a rare valid strategy, the next model may never see it.
 
 ## 3. Core Mathematics & Algorithm
 
 ### 1. Model Collapse: a shrinking cloud with a wandering center
 
-Start at $\mathcal N(\mu_0,\sigma_0^2)$. Each generation draws $n\ge2$ independent observations from the previous fit, discards the old data and fits a Gaussian by maximum likelihood. Denote its mean and variance by $m_k,v_k$ with $m_0=\mu_0,v_0=\sigma_0^2$. The denominator is $n$, not $n-1$.
+Start at $\mathcal{N}(\mu_0,\sigma_0^2)$. Each generation draws $n\ge2$ independent observations from the previous fit, discards the old data and fits a Gaussian by maximum likelihood. Denote its mean and variance by $m_k,v_k$ with $m_0=\mu_0,v_0=\sigma_0^2$. The denominator is $n$, not $n-1$.
 
 $$
-m_k=\frac1n\sum_i Y_i,\qquad
-v_k=\frac1n\sum_i(Y_i-m_k)^2
-=\frac1n\sum_i(Y_i-m_{k-1})^2-(m_k-m_{k-1})^2.
+m_k=\frac{1}{n}\sum_i Y_i,\qquad
+v_k=\frac{1}{n}\sum_i(Y_i-m_k)^2
+=\frac{1}{n}\sum_i(Y_i-m_{k-1})^2-(m_k-m_{k-1})^2.
 $$
 
-The last identity follows by expanding around the old center: the average deviation is exactly the shift in the mean. Conditional on history $\mathcal F_{k-1}$, the first term has expectation $v_{k-1}$; the squared shift has expectation $v_{k-1}/n$ by independence. With $r=(n-1)/n$, iterate conditional expectations:
+The last identity follows by expanding around the old center: the average deviation is exactly the shift in the mean. Conditional on history $\mathcal{F}_ {k-1}$, the first term has expectation $v_{k-1}$; the squared shift has expectation $v_{k-1}/n$ by independence. With $r=(n-1)/n$, iterate conditional expectations:
 
 $$
-\mathbb E[v_k\mid\mathcal F_{k-1}]=r v_{k-1},\qquad
-\mathbb E v_k=r^k\sigma_0^2.
+\mathbb{E}[v_k\mid\mathcal{F}_ {k-1}]=r v_{k-1},\qquad
+\mathbb{E} v_k=r^k\sigma_0^2.
 $$
 
-Now put $\xi_j=m_j-m_{j-1}$. Its conditional mean is zero, so $\mathbb E m_k=\mu_0$. That does **not** pull an individual run back to the origin. For $i<j$, the earlier shift is already known, hence $\mathbb E[\xi_i\xi_j]=\mathbb E[\xi_i\,\mathbb E(\xi_j\mid\mathcal F_{j-1})]=0$. Variances add:
+Now put $\xi_j=m_j-m_{j-1}$. Its conditional mean is zero, so $\mathbb{E} m_k=\mu_0$. That does **not** pull an individual run back to the origin. For $i<j$, the earlier shift is already known, hence $\mathbb{E}[\xi_i\xi_j]=\mathbb{E}[\xi_i\thinspace\mathbb{E}(\xi_j\mid\mathcal{F}_{j-1})]=0$. Variances add:
 
 $$
-\operatorname{Var}(m_k-\mu_0)=\sum_{j=1}^k\frac{\mathbb E v_{j-1}}{n}
+\mathrm{Var}(m_k-\mu_0)=\sum_{j=1}^k\frac{\mathbb{E} v_{j-1}}{n}
 =\frac{\sigma_0^2}{n}\sum_{j=0}^{k-1}r^j
 =\sigma_0^2(1-r^k).
 $$
@@ -57,29 +57,29 @@ For $n=10,k=10$, about 35% of initial variance remains inside the average fit; t
 
 A strategy with mass $a$ is missing from an independent sample with probability $(1-a)^n\approx e^{-na}$ for small $a$. At $a=0.001,n=100$ this is about 90.5%. In an unsmoothed frequency refit, missing means zero probability, and zero is absorbing without outside data.
 
-Support cannot grow in that model. Entropy need not fall on **every** draw: a 90:10 distribution can yield a 50:50 sample. It falls in conditional expectation by concavity, since $\mathbb E[p_{k+1}\mid p_k]=p_k$. Shared neural parameters need not obey exact absorbing zeros. Audit behavior rather than assuming Gaussian decay for an LLM.
+Support cannot grow in that model. Entropy need not fall on **every** draw: a 90:10 distribution can yield a 50:50 sample. It falls in conditional expectation by concavity, since $\mathbb{E}[p_{k+1}\mid p_k]=p_k$. Shared neural parameters need not obey exact absorbing zeros. Audit behavior rather than assuming Gaussian decay for an LLM.
 
 Consider two equally frequent tasks whose pass probabilities move from $(0.8,0.1)$ to $(1,0)$. Mean Pass@1 rises from 45% to 50%. But averaging $1-(1-p_x)^{10}$ over tasks gives about 82.6% before and 50% after. A whole task became unreachable.
 
 ### 3. Proxy Reward and the verifier bottleneck
 
-Write the proxy as $\hat R=R^*+\delta$. Maximizing $\mathbb E_\pi\hat R-\beta D_{\mathrm{KL}}(\pi\Vert \pi_{\mathrm{ref}})$ gives the exponential tilt below. Here $\beta>0$ is a penalty coefficient, the **reciprocal** of Chapter 28's inverse temperature.
+Write the proxy as $\hat{R}=R^{\star}+\delta$. Maximizing $\mathbb{E}_ {\pi}\hat{R}-\beta D_{\mathrm{KL}}(\pi \parallel \pi_{\mathrm{ref}})$ gives the exponential tilt below. Here $\beta>0$ is a penalty coefficient, the **reciprocal** of Chapter 28's inverse temperature.
 
 $$
-\pi_\beta(y\mid x)\propto\pi_{\mathrm{ref}}(y\mid x)e^{\hat R(x,y)/\beta},\qquad
-\mathbb E_{\pi_\beta}R^*=\mathbb E_{\pi_\beta}\hat R-\mathbb E_{\pi_\beta}\delta.
+\pi_\beta(y\mid x)\propto\pi_{\mathrm{ref}}(y\mid x)e^{\hat{R}(x,y)/\beta},\qquad
+\mathbb{E}_ {\pi_\beta}R^{\star}=\mathbb{E}_ {\pi_\beta}\hat{R}-\mathbb{E}_ {\pi_\beta}\delta.
 $$
 
 An error averaging zero on the reference can be positive after selection. As $\beta$ decreases, high proxy scores dominate. A proxy gain of 0.08 with an increase of 0.12 in mean error is a **true loss of 0.04**. A related self-judge can share the generator's blind spots.
 
-For binary checks let $p^*=\mathbb P(R^*=1)$, $f=\mathbb P(\hat R=1\mid R^*=0)$ and $h=\mathbb P(\hat R=0\mid R^*=1)$. Partition by truth, then condition on acceptance:
+For binary checks let $p^{\star}=\mathbb{P}(R^{\star}=1)$, $f=\mathbb{P}(\hat{R}=1\mid R^{\star}=0)$ and $h=\mathbb{P}(\hat{R}=0\mid R^{\star}=1)$. Partition by truth, then condition on acceptance:
 
 $$
-\mathbb P(\hat R=1)=p^*(1-h)+(1-p^*)f,\qquad
-\mathbb P(R^*=1\mid\hat R=1)=\frac{p^*(1-h)}{p^*(1-h)+(1-p^*)f}.
+\mathbb{P}(\hat{R}=1)=p^{\star}(1-h)+(1-p^{\star})f,\qquad
+\mathbb{P}(R^{\star}=1\mid\hat{R}=1)=\frac{p^{\star}(1-h)}{p^{\star}(1-h)+(1-p^{\star})f}.
 $$
 
-For a majority of genuine positives, require $f<p^*(1-h)/(1-p^*)$ when $0<p^*<1$. In the opening example the threshold is about 0.91%. A deterministic checker can stay unchanged while $f$ rises because the policy finds new kinds of wrong answers. Re-estimate rates on current outputs.
+For a majority of genuine positives, require $f<p^{\star}(1-h)/(1-p^{\star})$ when $0<p^{\star}<1$. In the opening example the threshold is about 0.91%. A deterministic checker can stay unchanged while $f$ rises because the policy finds new kinds of wrong answers. Re-estimate rates on current outputs.
 
 ## 4. Pitfalls & Practical Insights
 

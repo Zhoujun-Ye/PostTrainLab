@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part3-agentic-rl/ch18_agentic_pomdp.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 18 章 智能体 POMDP 与观测掩码
+# 第 18 章 · 智能体 POMDP 与观测掩码
 
 ## 1. 本章导读与核心问题
 
@@ -34,11 +34,11 @@ $$
 h_1=(x),\quad h_{k+1}=(h_k,a_k,o_k).
 $$
 
-用 $K(o,s'\mid s,a)$ 联合描述回复与下一状态。初始信念为 $b_1(s)=P_{\mathcal E}(s\mid x)$。给定 $h_k$ 后，策略只凭这段历史采样，故动作本身不再透露 $s_k$ 的额外信息。于是依次得到联合预测、观测似然和后验：
+用 $K(o,s'\mid s,a)$ 联合描述回复与下一状态。初始信念为 $b_1(s)=P_{\mathcal{E}}(s\mid x)$。给定 $h_k$ 后，策略只凭这段历史采样，故动作本身不再透露 $s_k$ 的额外信息。于是依次得到联合预测、观测似然和后验：
 
 $$
 F_k(o,s')=\sum_s b_k(s)K(o,s'\mid s,a_k),\qquad
-P_{\mathcal E}(o\mid h_k,a_k)=\sum_{s'}F_k(o,s').
+P_{\mathcal{E}}(o\mid h_k,a_k)=\sum_{s'}F_k(o,s').
 $$
 
 $$
@@ -58,13 +58,13 @@ $$
 
 $$
 P_\theta(\tau\mid x)=\prod_{k=1}^T
-\pi_\theta(a_k\mid h_k)P_{\mathcal E}(o_k\mid h_k,a_k).
+\pi_\theta(a_k\mid h_k)P_{\mathcal{E}}(o_k\mid h_k,a_k).
 $$
 
-从 $b_1$ 归纳可知，**固定**历史和动作后，第二项没有策略参数。换策略仍会改变哪些历史更常出现。对固定奖励和 $J=\mathbb E[R(\tau)]$，利用 $\nabla P=P\nabla\log P$，再将每轮动作自回归展开：
+从 $b_1$ 归纳可知，**固定**历史和动作后，第二项没有策略参数。换策略仍会改变哪些历史更常出现。对固定奖励和 $J=\mathbb{E}[R(\tau)]$，利用 $\nabla P=P\nabla\log P$，再将每轮动作自回归展开：
 
 $$
-\nabla_\theta J=\mathbb E[R(\tau)\nabla_\theta\log P_\theta(\tau\mid x)],\qquad
+\nabla_\theta J=\mathbb{E}[R(\tau)\nabla_\theta\log P_\theta(\tau\mid x)],\qquad
 \nabla_\theta\log P_\theta(\tau\mid x)=
 \sum_{k=1}^T\sum_{j=1}^{|a_k|}\nabla_\theta\log\pi_\theta(a_{k,j}\mid h_k,a_{k,<j}).
 $$
@@ -72,7 +72,7 @@ $$
 展平为 $z_{1:L}$。动作位置的条件平均得分为 $\sum_v\nabla_\theta\pi_\theta(v\mid z_{<t})=\nabla_\theta 1=0$。乘上只依赖前缀的基线 $c$ 仍为零，故有精确等式
 
 $$
-\nabla_\theta J=\mathbb E\left[\sum_{t=1}^L m_t
+\nabla_\theta J=\mathbb{E}\left[\sum_{t=1}^L m_t
 (R(\tau)-c(z_{<t}))\nabla_\theta\log\pi_\theta(z_t\mid z_{<t})\right].
 $$
 

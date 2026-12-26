@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch16_rewards_verifiers.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 16 章：奖励设计、Reward Hacking 与自验证
+# 第 16 章 · 奖励设计、Reward Hacking 与自验证
 
 ## 1. 本章导读与核心问题
 
@@ -17,36 +17,36 @@ incorrect           12         48
 proxy = 48/100     truth = 40/100     bias = +0.08
 ```
 
-假阳性率是 12/60，不是 12/48；后者回答的是“已通过的答案中有多少是错的”。假阴性率为 4/40。若真实正确率为 $a$，则平均偏差为 $(1-a)\mathrm{FPR}-a\,\mathrm{FNR}$。两类错误可能恰好抵消，所以平均偏差为零也不能证明判分可靠。
+假阳性率是 12/60，不是 12/48；后者回答的是“已通过的答案中有多少是错的”。假阴性率为 4/40。若真实正确率为 $a$，则平均偏差为 $(1-a)\mathrm{FPR}-a\thinspace\mathrm{FNR}$。两类错误可能恰好抵消，所以平均偏差为零也不能证明判分可靠。
 
 ## 3. 核心数学与算法
 
 ### Goodhart's Law：优化如何放大误差
 
-写成 $\hat R=R_{\mathrm{true}}+\Delta R$，在同一提示和策略分布下，期望得分之差就是 $\mathbb E[\Delta R]$。关键在于策略会变，昨日审计的误差均值未必适用于今日样本。
+写成 $\hat{R}=R_{\mathrm{true}}+\Delta R$，在同一提示和策略分布下，期望得分之差就是 $\mathbb{E}[\Delta R]$。关键在于策略会变，昨日审计的误差均值未必适用于今日样本。
 
 固定提示，令 $\beta>0$，在参考策略支持集内优化。将奖励移进对数：
 
 $$
-J=\mathbb E_\pi[\hat R]-\beta D_{\mathrm{KL}}(\pi\|\pi_{\mathrm{ref}})
-=-\beta\sum_y\pi(y)\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)e^{\hat R(y)/\beta}}.
+J=\mathbb{E}_ {\pi}[\hat{R}]-\beta D_{\mathrm{KL}}(\pi \parallel \pi_{\mathrm{ref}})
+=-\beta\sum_y\pi(y)\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)e^{\hat{R}(y)/\beta}}.
 $$
 
 把分母归一化。设配分函数有限：
 
 $$
-Z=\sum_y\pi_{\mathrm{ref}}(y)e^{\hat R(y)/\beta},\qquad
-\pi^*_{\hat R}(y)=\pi_{\mathrm{ref}}(y)e^{\hat R(y)/\beta}/Z.
+Z=\sum_y\pi_{\mathrm{ref}}(y)e^{\hat{R}(y)/\beta},\qquad
+\pi^{\star}_ {\hat{R}}(y)=\pi_{\mathrm{ref}}(y)e^{\hat{R}(y)/\beta}/Z.
 $$
 
 $$
-J=\beta\log Z-\beta D_{\mathrm{KL}}(\pi\|\pi^*_{\hat R}).
+J=\beta\log Z-\beta D_{\mathrm{KL}}(\pi \parallel \pi^{\star}_{\hat{R}}).
 $$
 
 KL 非负且仅在分布相同时为零，所以在所有允许的分布里最优解唯一。代入误差分解：
 
 $$
-\pi^*_{\hat R}(y)\propto\pi^*_{R_{\mathrm{true}}}(y)\exp(\Delta R(y)/\beta).
+\pi^{\star}_ {\hat{R}}(y)\propto\pi^{\star}_ {R_{\mathrm{true}}}(y)\exp(\Delta R(y)/\beta).
 $$
 
 若两个答案真实质量和参考概率相同，一个被多打 0.4 分，$\beta=0.2$ 时它的相对概率变为 $e^2\approx7.39$ 倍。减小正则会放大相对高估。即使参考分布上相关性很好，代理分数也可能继续上升而真实表现停滞甚至下降。
@@ -56,7 +56,7 @@ $$
 没有确定性规则时，可给 SFT 骨干加标量线性头 $r_\psi$。同题胜者与败者的分差为 $d=r_\psi(x,y_w)-r_\psi(x,y_l)$。设胜率为 $\sigma(d)$，观察到胜者后，负对数似然为
 
 $$
-\mathcal L=-\mathbb E\log\sigma(d)=\mathbb E\log(1+e^{-d}).
+\mathcal{L}=-\mathbb{E}\log\sigma(d)=\mathbb{E}\log(1+e^{-d}).
 $$
 
 单对导数为 $\sigma(d)-1$，排错的样本纠偏更强。把两个分数同时加上任意 $c(x)$，差值不变；最优策略分子和 Z 也同时乘以 $e^{c(x)/\beta}$。因此偏好数据无法确定跨提示的绝对零点，单个总分也不能指出哪句事实错了。

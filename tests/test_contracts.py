@@ -55,6 +55,65 @@ def signature(fn):
 
 
 class ContractTests(unittest.TestCase):
+    def test_markdown_github_math_safety(self):
+        paths = [ROOT / name for name in ("README.md", "README_EN.md", "examples/README.md")]
+        paths.extend(sorted((ROOT / "docs").rglob("*.md")))
+        forbidden = re.compile(
+            r"\\(?:operatorname|tfrac|pitheta|piold|piref|Buffer|Expect|gradtheta|Ret|Traj|"
+            r"given|cref|eqref|Vpi|Qpi|Api|Bellman|Ind|sg)(?![a-zA-Z])"
+        )
+
+        def check_math(tex):
+            self.assertNotIn("*", tex)
+            self.assertNotRegex(tex, r"\\frac(?!\{)")
+            # Locate the denominator even when the numerator contains nested groups.
+            for match in re.finditer(r"\\frac\{", tex):
+                depth = 1
+                for i in range(match.end(), len(tex)):
+                    if tex[i] == "{":
+                        depth += 1
+                    elif tex[i] == "}":
+                        depth -= 1
+                    if depth == 0:
+                        self.assertTrue(tex[i + 1:].lstrip().startswith("{"), tex)
+                        break
+                else:
+                    self.fail(f"Unclosed numerator: {tex}")
+
+        for path in paths:
+            with self.subTest(path=path.relative_to(ROOT)):
+                lines = path.read_text().splitlines()
+                display = None
+                in_code = False
+                for i, line in enumerate(lines):
+                    location = f"{path.name}:{i + 1}"
+                    if line.startswith("```"):
+                        in_code = not in_code
+                        continue
+                    if in_code:
+                        continue
+                    self.assertNotRegex(line, forbidden, location)
+                    if "$$" in line:
+                        self.assertEqual(line, "$$", location)
+                        if display is None:
+                            self.assertTrue(i == 0 or not lines[i - 1].strip(), location)
+                            display = i
+                        else:
+                            self.assertTrue(i + 1 == len(lines) or not lines[i + 1].strip(), location)
+                            tex = "\n".join(lines[display + 1:i])
+                            self.assertTrue(tex.strip(), location)
+                            check_math(tex)
+                            display = None
+                    elif display is None and "$" in line:
+                        parts = line.split("$")
+                        self.assertEqual(len(parts) % 2, 1, location)
+                        for tex in parts[1::2]:
+                            self.assertEqual(tex, tex.strip(), location)
+                            if line.lstrip().startswith("|"):
+                                self.assertNotIn("|", tex, location)
+                            check_math(tex)
+                self.assertIsNone(display, "Unclosed display math")
+
     def test_topic_inventory_and_readme_order(self):
         topics = sorted(p.name for p in (ROOT / "exercises").glob("[0-9]*.py"))
         self.assertEqual(topics, sorted(p.name for p in (ROOT / "reference").glob("[0-9]*.py")))

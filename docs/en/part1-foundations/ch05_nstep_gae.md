@@ -1,6 +1,6 @@
 [简体中文](../../zh/part1-foundations/ch05_nstep_gae.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# 05 · Multi-Step Returns and GAE
+# Chapter 05 · Multi-Step Returns and GAE
 
 ## Overview & Core Question
 
@@ -37,7 +37,7 @@ Write $V_t=V_\phi(S_t)$ before token $t$. For a complete episode of length $T$, 
 
 $$
 G_t^{(n)}=\sum_{k=0}^{n-1}\gamma^k r_{t+k}+\gamma^n V_{t+n},
-\qquad \hat A_t^{(n)}=G_t^{(n)}-V_t.
+\qquad \hat{A}_t^{(n)}=G_t^{(n)}-V_t.
 $$
 
 Set $\delta_t^V=r_t+\gamma V_{t+1}-V_t$. For two steps, the positive $\gamma V_{t+1}$ in the first error cancels the negative one in the second:
@@ -63,7 +63,7 @@ This telescoping identity gives TD(0) at $n=1$ and $G_t-V_t$ for $n\ge T-t+1$. W
 For $0\le\lambda<1$, define $w_n=(1-\lambda)\lambda^{n-1}$. These geometric weights sum to one. Substitute the telescoping identity into GAE:
 
 $$
-\hat A_t^{\mathrm{GAE}}=\sum_{n=1}^\infty w_n\hat A_t^{(n)}
+\hat{A}_ {t}^{\mathrm{GAE}}=\sum_{n=1}^\infty w_n\hat{A}_ {t}^{(n)}
 =\sum_{n=1}^\infty w_n\sum_{\ell=0}^{n-1}\gamma^\ell\delta_{t+\ell}^V.
 $$
 
@@ -77,14 +77,14 @@ $$
 Bounded rewards and values bound the absolute residuals by some $C$. When $\gamma\lambda<1$, summing absolute contributions costs at most $C/(1-\gamma\lambda)$, justifying the change of order. For a complete finite episode the residuals stop at $T$. Thus
 
 $$
-\hat A_t^{\mathrm{GAE}}=\sum_{\ell=0}^\infty(\gamma\lambda)^\ell\delta_{t+\ell}^V.
+\hat{A}_ {t}^{\mathrm{GAE}}=\sum_{\ell=0}^\infty(\gamma\lambda)^\ell\delta_{t+\ell}^V.
 $$
 
 Split off lag zero and shift the rest by one. For complete responses the backward recurrence is
 
 $$
-\hat A_t=\delta_t^V+\gamma\lambda\hat A_{t+1},
-\qquad \hat A_{T+1}=0.
+\hat{A}_ {t}=\delta_t^V+\gamma\lambda\hat{A}_ {t+1},
+\qquad \hat{A}_{T+1}=0.
 $$
 
 At $\lambda=0$ only the immediate TD error remains. At $\lambda=1$ use the limit or finite recursion, not a literal substitution into the geometric weights. Telescoping yields the MC advantage on complete episodes.
@@ -94,29 +94,29 @@ At $\lambda=0$ only the immediate TD error remains. At $\lambda=1$ use the limit
 Fix $(S_t,A_t)=(s,a)$ and write $e(s)=V_\phi(s)-V^\pi(s)$. Unroll the true return $n$ times. Conditional on $S_{t+n}$, the remaining return has mean $V^\pi(S_{t+n})$ by the Markov property. Hence
 
 $$
-Q^\pi(s,a)=\mathbb E_\pi\left[
+Q^\pi(s,a)=\mathbb{E}_ {\pi}\left[
 \sum_{k=0}^{n-1}\gamma^k r_{t+k}+\gamma^n V^\pi(S_{t+n})\mid s,a\right].
 $$
 
 Replacing the exact value at both ends by $V^\pi+e$ leaves just two errors. Let $B_n$ denote conditional advantage bias:
 
 $$
-B_n=\mathbb E_\pi[\hat A_t^{(n)}\mid s,a]-A^\pi(s,a)
-=\gamma^n\mathbb E_\pi[e(S_{t+n})\mid s,a]-e(s).
+B_n=\mathbb{E}_ {\pi}[\hat{A}_ {t}^{(n)}\mid s,a]-A^\pi(s,a)
+=\gamma^n\mathbb{E}_ {\pi}[e(S_{t+n})\mid s,a]-e(s).
 $$
 
 Average over horizons. The starting error is common to all horizons and therefore retains weight one:
 
 $$
 B_{\mathrm{GAE}}=(1-\lambda)\sum_{n=1}^\infty
-\lambda^{n-1}\gamma^n\mathbb E_\pi[e(S_{t+n})\mid s,a]-e(s).
+\lambda^{n-1}\gamma^n\mathbb{E}_ {\pi}[e(S_{t+n})\mid s,a]-e(s).
 $$
 
-Now multiply by $g_t=\nabla_\theta\log\pi_\theta(A_t\mid S_t)$ and average. Chapter 03 gives $\mathbb E[g_t e(S_t)]=0$. For a single score term, before the outer time discount, the remaining bias is
+Now multiply by $g_t=\nabla_\theta\log\pi_\theta(A_t\mid S_t)$ and average. Chapter 03 gives $\mathbb{E}[g_t e(S_t)]=0$. For a single score term, before the outer time discount, the remaining bias is
 
 $$
-\mathbb E_\pi[g_t(\hat A_t-A^\pi(S_t,A_t))]
-=\mathbb E_\pi\left[g_t(1-\lambda)\sum_{n=1}^\infty
+\mathbb{E}_ {\pi}[g_t(\hat{A}_ {t}-A^\pi(S_t,A_t))]
+=\mathbb{E}_ {\pi}\left[g_t(1-\lambda)\sum_{n=1}^\infty
 \lambda^{n-1}\gamma^n e(S_{t+n})\right].
 $$
 
@@ -127,17 +127,17 @@ This distinguishes two claims. An imperfect starting prediction can shift the **
 Each horizon subtracted the same $V_t$. Since the weights sum to one, adding it back to the **unscaled** advantage gives exactly the weighted return:
 
 $$
-Y_t=\hat A_t+V_t=\sum_{n=1}^\infty w_n G_t^{(n)}=G_t^\lambda.
+Y_t=\hat{A}_ {t}+V_t=\sum_{n=1}^\infty w_n G_t^{(n)}=G_t^\lambda.
 $$
 
-Insert the advantage recursion, cancel $-V_t+V_t$, and replace $\hat A_{t+1}$ by $Y_{t+1}-V_{t+1}$:
+Insert the advantage recursion, cancel $-V_t+V_t$, and replace $\hat{A}_ {t+1}$ by $Y_{t+1}-V_{t+1}$:
 
 $$
 Y_t=r_t+\gamma V_{t+1}+\gamma\lambda(Y_{t+1}-V_{t+1})
 =r_t+\gamma[(1-\lambda)V_{t+1}+\lambda Y_{t+1}].
 $$
 
-The critic mixes a one-step prediction and the next target, then fits $L_V=\tfrac12(V_\phi(S_t)-\operatorname{sg}[Y_t])^2$. With $\gamma\lambda>0$, terminal feedback can reach the first token in one sweep, without a separate critic update at each depth.
+The critic mixes a one-step prediction and the next target, then fits $L_V=\frac{1}{2}(V_\phi(S_t)-\mathrm{sg}[Y_t])^2$. With $\gamma\lambda>0$, terminal feedback can reach the first token in one sweep, without a separate critic update at each depth.
 
 ### 5. Backward scan on a rollout window
 

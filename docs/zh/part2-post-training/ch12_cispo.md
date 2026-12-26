@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch12_cispo.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 12 章：CISPO：截断权重，保留梯度
+# 第 12 章 · CISPO：截断权重，保留梯度
 
 ## 1. 本章导读与核心问题
 
@@ -29,17 +29,17 @@ r=e^{\ell-\ell_{\mathrm{old}}},\qquad w=\min(b,\max(a,r)),\qquad
 J_{\mathrm{PPO}}=\min(rA,wA).
 $$
 
-PPO 在未饱和分支利用 $\nabla_\theta r=r\nabla_\theta\ell$。CISPO 改用下面的目标。$m$ 标记有效动作，$\operatorname{sg}$ 前向原样返回，反向导数为零。
+PPO 在未饱和分支利用 $\nabla_\theta r=r\nabla_\theta\ell$。CISPO 改用下面的目标。$m$ 标记有效动作，$\mathrm{sg}$ 前向原样返回，反向导数为零。
 
 $$
-J_{\mathrm{CISPO}}=\mathbb E\left[
-\frac{\sum_{i,t}m_{it}\operatorname{sg}(w_{it})A_i\ell_{it}}
+J_{\mathrm{CISPO}}=\mathbb{E}\left[
+\frac{\sum_{i,t}m_{it}\mathrm{sg}(w_{it})A_i\ell_{it}}
 {\sum_{i,t}m_{it}}\right].
 $$
 
 $$
 \nabla_\theta J_{it}
-=A_i\ell_{it}\underbrace{\nabla_\theta\operatorname{sg}(w_{it})}_{0}
+=A_i\ell_{it}\underbrace{\nabla_\theta\mathrm{sg}(w_{it})}_ {0}
 +w_{it}A_i\nabla_\theta\ell_{it}.
 $$
 

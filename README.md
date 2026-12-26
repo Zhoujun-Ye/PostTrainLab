@@ -73,8 +73,8 @@ flowchart TD
 用 [uv](https://docs.astral.sh/uv/) 在项目目录创建 Python 3.11 环境并安装 PyTorch 2.7.1：
 
 ```bash
-git clone https://github.com/Zhoujun-Ye/PostTrainLab.git
-cd PostTrainLab
+git clone https://github.com/Zhoujun-Ye/hello-post-training.git
+cd hello-post-training
 uv sync --python 3.11
 POSTTRAINLAB_TARGET=reference bash run-test 1
 ```
@@ -222,6 +222,6 @@ ALGORITHMS.md  论文与实现对照
 
 ## 参与完善课程
 
-发现公式、代码或翻译有问题？欢迎[提交 Issue](https://github.com/Zhoujun-Ye/PostTrainLab/issues/new)，附上章号或题号、你的预期和实际结果。也欢迎用一个最小测试用例，指出现有实现漏掉的边界情况。
+发现公式、代码或翻译有问题？欢迎[提交 Issue](https://github.com/Zhoujun-Ye/hello-post-training/issues/new)，附上章号或题号、你的预期和实际结果。也欢迎用一个最小测试用例，指出现有实现漏掉的边界情况。
 
 [论文与实现对照](ALGORITHMS.md) · [返回课程目录](#curriculum)

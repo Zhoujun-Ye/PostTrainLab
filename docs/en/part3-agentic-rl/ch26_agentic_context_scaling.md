@@ -1,6 +1,6 @@
 [简体中文](../../zh/part3-agentic-rl/ch26_agentic_context_scaling.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# 26 · Context Management and Test-Time Scaling
+# Chapter 26 · Context Management and Test-Time Scaling
 
 ## Overview & Core Question
 
@@ -29,16 +29,16 @@ A useful handoff might read: “Signature fixed. Empty input fails at parser lin
 
 ### Memory Folding: preserve beliefs, not wording
 
-A learned Compaction action such as `<fold_memory>` maps $h_k$ to $\tilde h_k=\mathcal C(h_k)$ with $\tilde L_k\ll L_k$. For dense full-sequence attention the quadratic term changes from $O(L_k^2)$ to $O(\tilde L_k^2)$. Compressing 16,000 tokens to 4,000 leaves $1/16$ of the pairwise attention work, not necessarily $1/16$ of end-to-end latency.
+A learned Compaction action such as `<fold_memory>` maps $h_k$ to $\tilde{h}_k=\mathcal{C}(h_k)$ with $\tilde{L}_k\ll L_k$. For dense full-sequence attention the quadratic term changes from $O(L_k^2)$ to $O(\tilde{L}_k^2)$. Compressing 16,000 tokens to 4,000 leaves $1/16$ of the pairwise attention work, not necessarily $1/16$ of end-to-end latency.
 
-In a partially observable task, history matters through what it tells us about hidden state. Write $b_h(s)=P_{\mathcal E}(s_k^{\mathrm{env}}=s\mid h)$ for the belief over task-relevant states, including constraints and remaining budget. A useful sufficiency criterion is
+In a partially observable task, history matters through what it tells us about hidden state. Write $b_h(s)=P_{\mathcal{E}}(s_k^{\mathrm{env}}=s\mid h)$ for the belief over task-relevant states, including constraints and remaining budget. A useful sufficiency criterion is
 
 $$
-D_{\mathrm{KL}}(b_{h_k}\,\|\,b_{\tilde h_k})
-=\sum_s b_{h_k}(s)\log\frac{b_{h_k}(s)}{b_{\tilde h_k}(s)}
+D_{\mathrm{KL}}(b_{h_k} \parallel b_{\tilde{h}_ {k}})
+=\sum_s b_{h_k}(s)\log\frac{b_{h_k}(s)}{b_{\tilde{h}_k}(s)}
 \approx0
 \quad\Longrightarrow\quad
-V^*(h_k)\approx V^*(\tilde h_k).
+V^{\star}(h_k)\approx V^{\star}(\tilde{h}_k).
 $$
 
 Why? For a fixed future plan, its expected value is the belief-weighted average of its returns from each possible state. Identical beliefs give identical scores for every plan, hence the same maximum. With bounded returns and the same available plans, close beliefs yield close values. A fluent summary that turns “not yet tested” into “passed” can radically change the belief even if only one word changed.
@@ -72,13 +72,13 @@ Maximize $h(D)$, the reduction in log failure probability per unit cost. Only fo
 In a smooth relaxation, the derivative of the numerator is $p'(D)/(1-p(D))$. The quotient rule gives
 
 $$
-h'(D)=\frac{D\,p'(D)/(1-p(D))+\log(1-p(D))}{D^2}.
+h'(D)=\frac{D\thinspace p'(D)/(1-p(D))+\log(1-p(D))}{D^2}.
 $$
 
 At an interior optimum the marginal reduction in log failure equals its average per unit cost:
 
 $$
-\frac{D^*p'(D^*)}{1-p(D^*)}=-\log(1-p(D^*)).
+\frac{D^{\star}p'(D^{\star})}{1-p(D^{\star})}=-\log(1-p(D^{\star})).
 $$
 
 - **Depth-limited**, $h'(D)>0$: an extra turn may finally allow the agent to test a patch. Restarting before this threshold just repeats setup.
@@ -103,7 +103,7 @@ $$
 P_{\mathrm{submit}}=\eta(K)P_{\mathrm{pass}}(K,D).
 $$
 
-Suppose $\eta(4)=0.75$ and $\eta(2)=0.95$. Four attempts now deliver only $0.75(0.7599)\approx57.0\%$, while two deliver $0.95(0.6975)\approx66.3\%$. The best choice flips without changing a single rollout. Improving selection can be worth more than sampling again.
+Suppose $\eta(4)=0.75$ and $\eta(2)=0.95$. Four attempts now deliver only $0.75(0.7599)\approx57.0$%, while two deliver $0.95(0.6975)\approx66.3$%. The best choice flips without changing a single rollout. Improving selection can be worth more than sampling again.
 
 ## Pitfalls & Practical Insights
 

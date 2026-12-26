@@ -73,8 +73,8 @@ flowchart TD
 Use [uv](https://docs.astral.sh/uv/) to set up Python 3.11 and PyTorch 2.7.1 in a local environment:
 
 ```bash
-git clone https://github.com/Zhoujun-Ye/PostTrainLab.git
-cd PostTrainLab
+git clone https://github.com/Zhoujun-Ye/hello-post-training.git
+cd hello-post-training
 uv sync --python 3.11
 POSTTRAINLAB_TARGET=reference bash run-test 1
 ```
@@ -222,6 +222,6 @@ ALGORITHMS.md  Papers and implementation notes
 
 ## Contributing
 
-Found a mistake in a derivation, implementation or translation? [Open an issue](https://github.com/Zhoujun-Ye/PostTrainLab/issues/new) with the chapter or exercise number, what you expected and what you observed. A small test that exposes a missing edge case is especially helpful.
+Found a mistake in a derivation, implementation or translation? [Open an issue](https://github.com/Zhoujun-Ye/hello-post-training/issues/new) with the chapter or exercise number, what you expected and what you observed. A small test that exposes a missing edge case is especially helpful.
 
 [Papers and implementation notes](ALGORITHMS.md) · [Back to curriculum](#curriculum)

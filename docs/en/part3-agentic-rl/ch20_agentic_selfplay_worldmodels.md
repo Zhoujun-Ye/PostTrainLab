@@ -1,6 +1,6 @@
 [简体中文](../../zh/part3-agentic-rl/ch20_agentic_selfplay_worldmodels.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# Chapter 20: Self-Play, World Models, and the Era of Experience
+# Chapter 20 · Self-Play, World Models, and the Era of Experience
 
 ## 1. Overview & Core Question
 
@@ -26,37 +26,37 @@ For the lower loop, branch from a real failing build and predict the next test o
 
 ### A curriculum, not a zero-sum game
 
-The asymmetric roles may share parameters but use different prompts and rewards. Let $p(x)=\mathbb E_{\pi_{\mathrm{solv}},\mathcal E}[R\mid x]$ for binary $R$. Holding the other role fixed, each maximizes its own objective:
+The asymmetric roles may share parameters but use different prompts and rewards. Let $p(x)=\mathbb{E}_ {\pi_{\mathrm{solv}},\mathcal{E}}[R\mid x]$ for binary $R$. Holding the other role fixed, each maximizes its own objective:
 
 $$
-J_{\mathrm{solv}}=\mathbb E_{x\sim\pi_{\mathrm{prop}}}[p(x)],
-\qquad J_{\mathrm{prop}}=\mathbb E_{x\sim\pi_{\mathrm{prop}}}[R_{\mathrm{prop}}(x)].
+J_{\mathrm{solv}}=\mathbb{E}_ {x\sim\pi_{\mathrm{prop}}}[p(x)],
+\qquad J_{\mathrm{prop}}=\mathbb{E}_ {x\sim\pi_{\mathrm{prop}}}[R_{\mathrm{prop}}(x)].
 $$
 
 Paying $1-p$ invites impossible tasks. Instead, reject invalid, trivial or unstable tasks with zero reward. For a valid task use rescaled empirical variance:
 
 $$
-\hat p=\frac1G\sum_{i=1}^G R_i,\quad
-R_{\mathrm{prop}}=4\hat p(1-\hat p)=1-(2\hat p-1)^2.
+\hat{p}=\frac{1}{G}\sum_{i=1}^G R_i,\quad
+R_{\mathrm{prop}}=4\hat{p}(1-\hat{p})=1-(2\hat{p}-1)^2.
 $$
 
-With four attempts, zero through four passes pay 0, 0.75, 1, 0.75, 0. But the reward **at the mean** is not the **mean reward**. For independent trials at fixed $x$, $G\hat p$ is binomial, so
+With four attempts, zero through four passes pay 0, 0.75, 1, 0.75, 0. But the reward **at the mean** is not the **mean reward**. For independent trials at fixed $x$, $G\hat{p}$ is binomial, so
 
 $$
-\mathbb E[\hat p]=p,\quad
-\mathbb E[\hat p^2]=p^2+\mathrm{Var}(\hat p)=p^2+\frac{p(1-p)}G.
+\mathbb{E}[\hat{p}]=p,\quad
+\mathbb{E}[\hat{p}^2]=p^2+\mathrm{Var}(\hat{p})=p^2+\frac{p(1-p)}{G}.
 $$
 
 $$
-\mathbb E[R_{\mathrm{prop}}\mid x]
-=4(p-\mathbb E[\hat p^2])=4\frac{G-1}{G}p(1-p).
+\mathbb{E}[R_{\mathrm{prop}}\mid x]
+=4(p-\mathbb{E}[\hat{p}^2])=4\frac{G-1}{G}p(1-p).
 $$
 
 At $p=1/2,G=4$ expect 0.75, not 1. With one attempt all tasks tie at zero. After validation and scoring, update both sets of rollouts with their respective rewards, for example using DAPO or GSPO, then propose again against the new solver.
 
 ### How far can we simulate?
 
-Fit $\hat P_\psi(o\mid h,a)$ on real transitions. A Dyna-style loop mixes simulated experience with actual execution and refreshes the model as the policy changes. To see why, compare the **same** policy in reality and simulation, with trajectory laws $P,Q$ and the same terminal reward in $[0,R_{\max}]$.
+Fit $\hat{P}_ {\psi}(o\mid h,a)$ on real transitions. A Dyna-style loop mixes simulated experience with actual execution and refreshes the model as the policy changes. To see why, compare the **same** policy in reality and simulation, with trajectory laws $P,Q$ and the same terminal reward in $[0,R_{\max}]$.
 
 Since the signed mass sums to zero, subtracting half the reward range changes nothing. The centered reward has magnitude at most half the range, giving total variation (TV):
 
@@ -66,7 +66,7 @@ $$
 $$
 
 $$
-D_{\mathrm{TV}}(P,Q)=\frac12\sum_\tau|P(\tau)-Q(\tau)|.
+D_{\mathrm{TV}}(P,Q)=\frac{1}{2}\sum_\tau|P(\tau)-Q(\tau)|.
 $$
 
 Replace one simulated turn at a time. $P^{(m)}$ uses the real kernel for the first $m$ turns and the simulated kernel thereafter. The policy acts throughout.
@@ -82,8 +82,8 @@ Telescope $P-Q=\sum_{m=1}^T(P^{(m)}-P^{(m-1)})$ and apply the triangle inequalit
 
 $$
 D_{\mathrm{TV}}(P^{(m)},P^{(m-1)})=
-\mathbb E_{(h_m,a_m)\sim P}
-[D_{\mathrm{TV}}(P_{\mathcal E}(\cdot\mid h_m,a_m),\hat P_\psi(\cdot\mid h_m,a_m))]
+\mathbb{E}_ {(h_m,a_m)\sim P}
+[D_{\mathrm{TV}}(P_{\mathcal{E}}(\cdot\mid h_m,a_m),\hat{P}_\psi(\cdot\mid h_m,a_m))]
 =\delta_m.
 $$
 

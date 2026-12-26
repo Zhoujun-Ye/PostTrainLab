@@ -29,11 +29,11 @@ flowchart LR
 
 ### Tree-GRPO：每片叶子做两次比较（36c）
 
-记 $\mathcal T_j$ 为第 $j$ 棵树的完整轨迹组，$\mathcal P$ 为同一提示下所有完整轨迹组成的大组。即使奖励相同，每片采出的叶子也单独计数。用 $\mu_S,\sigma_S$ 表示组 $S$ 的奖励均值与总体标准差，论文公式 6–7 给完整轨迹 $H$ 的分数为
+记 $\mathcal{T}_j$ 为第 $j$ 棵树的完整轨迹组，$\mathcal{P}$ 为同一提示下所有完整轨迹组成的大组。即使奖励相同，每片采出的叶子也单独计数。用 $\mu_S,\sigma_S$ 表示组 $S$ 的奖励均值与总体标准差，论文公式 6–7 给完整轨迹 $H$ 的分数为
 
 $$
 Z_S(H)=\frac{R(H)-\mu_S}{\sigma_S+\delta},
-\qquad \hat A(H)=Z_{\mathcal T_j}(H)+Z_{\mathcal P}(H),\quad \delta>0.
+\qquad \hat{A}(H)=Z_{\mathcal{T}_ {j}}(H)+Z_{\mathcal{P}}(H),\quad \delta>0.
 $$
 
 若两棵树分别为 `[1,1]` 和 `[0,0,0,0]`，树内项都为零。把叶子合起来，均值为 $1/3$，而非两棵树均值的平均数 $1/2$。忽略极小的稳定项，赢家仍得 $\sqrt{2}$，输家得 $-1/\sqrt{2}$。树形采样改变了样本结构，这条公式的计分单位仍是轨迹。
@@ -43,15 +43,15 @@ $$
 设子节点 $v_b$ 下有 $M_b$ 片有效叶子。先求各子树均值，再按叶子数加权，就能还原父节点下所有叶子的均值：
 
 $$
-Y_b=\hat V(v_b)=\frac{1}{M_b}\sum_{\tau\in\mathcal L(v_b)}R(\tau),
-\quad \hat V(u)=\frac{\sum_b M_bY_b}{\sum_b M_b},
-\quad C_b=Y_b-\hat V(u).
+Y_b=\hat{V}(v_b)=\frac{1}{M_b}\sum_{\tau\in\mathcal{L}(v_b)}R(\tau),
+\quad \hat{V}(u)=\frac{\sum_b M_bY_b}{\sum_b M_b},
+\quad C_b=Y_b-\hat{V}(u).
 $$
 
 只有各子树等大时，才能一般性地把基线写成 $B\ge2$ 个孩子的算术平均。把待评价的分支单独拆出来：
 
 $$
-C_b=\frac{B-1}{B}Y_b-\frac1B\sum_{j\ne b}Y_j
+C_b=\frac{B-1}{B}Y_b-\frac{1}{B}\sum_{j\ne b}Y_j
 =\frac{B-1}{B}\left(Y_b-\frac{\sum_{j\ne b}Y_j}{B-1}\right)
 =\frac{B-1}{B}C_b^{\mathrm{LOO}}.
 $$
@@ -59,47 +59,47 @@ $$
 为什么要留一法（leave-one-out）？固定 $h=h_u$，在同一环境下，用 $\pi=\pi_{\theta_{\mathrm{old}}}$ 独立采样各兄弟动作及后续子树。令 $g_b$ 为旧参数处的 $\nabla_\theta\log\pi_\theta(a^{(b)}\mid h)$。动作概率之和为 1，求导得 $\nabla_\theta 1=0$，所以这个对数梯度的期望为零。对 $j\ne b$ 有
 
 $$
-\mathbb E[Y_jg_b\mid h]=\mathbb E[Y_j\mid h]\mathbb E[g_b\mid h]=0,
-\qquad \mathbb E[Y_b\mid h,a^{(b)}]=Q^\pi(h,a^{(b)}).
+\mathbb{E}[Y_jg_b\mid h]=\mathbb{E}[Y_j\mid h]\mathbb{E}[g_b\mid h]=0,
+\qquad \mathbb{E}[Y_b\mid h,a^{(b)}]=Q^\pi(h,a^{(b)}).
 $$
 
 对剩下的自身项，先给定采到的动作求期望。利用同一个零均值恒等式，还可以减去 $V^\pi(h)$ 而不改变结果：
 
 $$
-\mathbb E[C_bg_b\mid h]
-=\frac{B-1}{B}\mathbb E[(Q^\pi(h,a^{(b)})-V^\pi(h))g_b\mid h].
+\mathbb{E}[C_bg_b\mid h]
+=\frac{B-1}{B}\mathbb{E}[(Q^\pi(h,a^{(b)})-V^\pi(h))g_b\mid h].
 $$
 
 因此 LOO 恢复了精确的条件策略梯度。这一证明针对**未标准化的局部差值**，不能直接套到 36c 的两个随机标准化项上。共享前缀的好处也能算出来：把 $R$ 拆成 $(R-V^\pi(h))+V^\pi(h)$，前一项的条件均值为零，交叉项消失：
 
 $$
-\operatorname{Var}(R\mid x)=
-\mathbb E[\operatorname{Var}(R\mid h)\mid x]
-+\operatorname{Var}(V^\pi(h)\mid x).
+\mathrm{Var}(R\mid x)=
+\mathbb{E}[\mathrm{Var}(R\mid h)\mid x]
++\mathrm{Var}(V^\pi(h)\mid x).
 $$
 
 兄弟作差抵消了共同起点的价值，排除了第二项对应的差异。第一项里仍有后续动作与工具随机性的影响。
 
 ### GiGPO：复用访问记录，不用快照（36b）
 
-先在同一任务的轨迹之间算出 Episode Credit $\hat A_i^{\mathrm{ep}}$。再倒推每轮剩余回报，按 Anchor State $s=\phi(h_{i,k})$ 归并**访问记录**，不要求轮次相同：
+先在同一任务的轨迹之间算出 Episode Credit $\hat{A}_ {i}^{\mathrm{ep}}$。再倒推每轮剩余回报，按 Anchor State $s=\phi(h_{i,k})$ 归并**访问记录**，不要求轮次相同：
 
 $$
 G_{i,k}=\sum_{m=k}^{T_i}\gamma^{m-k}r_{i,m},
-\qquad \mathcal G(s)=\{(j,l):\phi(h_{j,l})=s\}.
+\qquad \mathcal{G}(s)=\lbrace(j,l):\phi(h_{j,l})=s\rbrace.
 $$
 
 $$
-\hat A_{i,k}^{\mathrm{step}}=\frac{G_{i,k}-\bar G_{\mathcal G(s)}}{\sigma_{\mathcal G(s)}+\delta},
-\qquad \hat A_{i,k}=\hat A_i^{\mathrm{ep}}+\omega\hat A_{i,k}^{\mathrm{step}}.
+\hat{A}_ {i,k}^{\mathrm{step}}=\frac{G_{i,k}-\bar{G}_ {\mathcal{G}(s)}}{\sigma_{\mathcal{G}(s)}+\delta},
+\qquad \hat{A}_ {i,k}=\hat{A}_ {i}^{\mathrm{ep}}+\omega\hat{A}_{i,k}^{\mathrm{step}}.
 $$
 
 单例组或常数组的局部项为零。若两次访问回报为 0 和 1，局部项约为 $-1,+1$。即使失败轨迹的整局优势为 $-0.6$，其中表现较好的那一轮在 $\omega=0.8$ 时仍可得到 $-0.6+0.8=0.2$。做裁剪更新时只广播给该轮动作 token。令 $\omega=0$ 就回到只看整局的 GRPO。
 
-**相同画面等于相同决策点吗？** 当代表性访问足够多时，由迭代期望可得极限基线 $b_s=\mathbb E[G\mid s]=\mathbb E[V^\pi(H)\mid\phi(H)=s]$。在标准化之前，加减当前历史的价值：
+**相同画面等于相同决策点吗？** 当代表性访问足够多时，由迭代期望可得极限基线 $b_s=\mathbb{E}[G\mid s]=\mathbb{E}[V^\pi(H)\mid\phi(H)=s]$。在标准化之前，加减当前历史的价值：
 
 $$
-\mathbb E[G-b_s\mid h,a]=Q^\pi(h,a)-b_s
+\mathbb{E}[G-b_s\mid h,a]=Q^\pi(h,a)-b_s
 =A^\pi(h,a)+\underbrace{V^\pi(h)-b_s}_{\text{anchor mismatch}}.
 $$
 

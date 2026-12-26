@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch09_grpo.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 09 章　GRPO：同一道题，多试几次
+# 第 09 章 · GRPO：同一道题，多试几次
 
 ## 1. 本章导读与核心问题
 
@@ -26,16 +26,16 @@ RLOO               1.000   -0.333   -0.333   -0.333
 给定 $x$，从 $b=\pi_{\theta_{\mathrm{old}}}$ 独立采样 $G$ 条，验证得到 $R_i$。用总体标准差，优势广播到有效 token：
 
 $$
-\bar R=\frac1G\sum_i R_i,\quad
-\hat\sigma^2=\frac1G\sum_i(R_i-\bar R)^2,\quad
-\hat A_{i,t}=\hat A_i=\frac{R_i-\bar R}{\hat\sigma+\delta}.
+\bar{R}=\frac{1}{G}\sum_i R_i,\quad
+\hat{\sigma}^2=\frac{1}{G}\sum_i(R_i-\bar{R})^2,\quad
+\hat{A}_{i,t}=\hat{A}_i=\frac{R_i-\bar{R}}{\hat{\sigma}+\delta}.
 $$
 
-二元奖励有 $R_i^2=R_i$，所以 $\hat\sigma^2=\hat p-\hat p^2$，其中 $\hat p=\bar R$。混合组中忽略很小的 $\delta$ 可得
+二元奖励有 $R_i^2=R_i$，所以 $\hat{\sigma}^2=\hat{p}-\hat{p}^2$，其中 $\hat{p}=\bar{R}$。混合组中忽略很小的 $\delta$ 可得
 
 $$
-\hat A_{\mathrm{pass}}=\sqrt{\frac{1-\hat p}{\hat p}},\qquad
-\hat A_{\mathrm{fail}}=-\sqrt{\frac{\hat p}{1-\hat p}}.
+\hat{A}_ {\mathrm{pass}}=\sqrt{\frac{1-\hat{p}}{\hat{p}}},\qquad
+\hat{A}_{\mathrm{fail}}=-\sqrt{\frac{\hat{p}}{1-\hat{p}}}.
 $$
 
 唯一一次成功得到 $\sqrt{G-1}$。这是对**已出现的**稀有成功加权。全对或全错时分子全为零，加稳定项也造不出对比，只有额外的 KL 项等仍可能起作用。
@@ -45,16 +45,16 @@ $$
 在各自前缀上记 $r_{i,t}=\pi_\theta/b$，$u_{i,t}=\pi_{\mathrm{ref}}/\pi_\theta$。用第 07 章的单侧裁剪，最大化
 
 $$
-F(r,A)=\min(rA,\operatorname{clip}(r,1-\epsilon,1+\epsilon)A),\quad
+F(r,A)=\min(rA,\mathrm{clip}(r,1-\epsilon,1+\epsilon)A),\quad
 k_3(u)=u-1-\log u.
 $$
 
 $$
-J=\mathbb E\left[\frac1G\sum_i\frac1{L_i}\sum_{t=1}^{L_i}
-\left(F(r_{i,t},\hat A_i)-\beta k_3(u_{i,t})\right)\right].
+J=\mathbb{E}\left[\frac{1}{G}\sum_i\frac{1}{L_i}\sum_{t=1}^{L_i}
+\left(F(r_{i,t},\hat{A}_ {i})-\beta k_3(u_{i,t})\right)\right].
 $$
 
-在采样起点，不计 KL，利用 $\nabla_\theta r=r\nabla_\theta\log\pi_\theta$，每个 token 的 score 系数为 $\hat A_i/(G L_i)$。同优势下，20 个 token 的正确答案比 100 个 token 的正确答案每步强化强五倍。反过来，长错答每步受罚更轻。这是 Length Bias，不是模型已经学会判断哪一步错了。
+在采样起点，不计 KL，利用 $\nabla_\theta r=r\nabla_\theta\log\pi_\theta$，每个 token 的 score 系数为 $\hat{A}_i/(G L_i)$。同优势下，20 个 token 的正确答案比 100 个 token 的正确答案每步强化强五倍。反过来，长错答每步受罚更轻。这是 Length Bias，不是模型已经学会判断哪一步错了。
 
 ```text
 old = snapshot(actor)
@@ -72,11 +72,11 @@ repeat epochs:
 RLOO 不让自己参与基线。对 $G>1$，从总分扣除自己可得
 
 $$
-b_{-i}=\frac{G\bar R-R_i}{G-1},\qquad
-R_i-b_{-i}=\frac{G}{G-1}(R_i-\bar R).
+b_{-i}=\frac{G\bar{R}-R_i}{G-1},\qquad
+R_i-b_{-i}=\frac{G}{G-1}(R_i-\bar{R}).
 $$
 
-同题独立、on-policy 且用序列 log-prob **之和**时，$g_i=\nabla_\theta\log\pi_\theta(y_i\mid x)$ 与基线独立，$\mathbb E[b_{-i}g_i\mid x]=\mathbb E[b_{-i}\mid x]\nabla_\theta 1=0$。所以 RLOO 无偏，含自己的均值仅让期望梯度乘上 $(G-1)/G$。若再除以随机长度或组内标准差，就不能照搬这个证明。
+同题独立、on-policy 且用序列 log-prob **之和**时，$g_i=\nabla_\theta\log\pi_\theta(y_i\mid x)$ 与基线独立，$\mathbb{E}[b_{-i}g_i\mid x]=\mathbb{E}[b_{-i}\mid x]\nabla_\theta 1=0$。所以 RLOO 无偏，含自己的均值仅让期望梯度乘上 $(G-1)/G$。若再除以随机长度或组内标准差，就不能照搬这个证明。
 
 - REINFORCE++-Baseline 先逐题中心化，再对全批回答统一标准化，保留跨题尺度关系。练习 15 的损失另加 $\beta(\log\pi_\theta-\log\pi_{\mathrm{ref}})^2/2$。
 - 普通 REINFORCE++ 在 token 奖励中扣 k1，末位加分，逆序累加无折扣回报，再跨所有有效 token 白化。不按组中心化，$G=1$ 也可用。
@@ -87,14 +87,14 @@ $$
 
 $$
 q_G(p)=1-p^G-(1-p)^G,\qquad
-\mathbb E[N_{\mathrm{mixed}}]=\lfloor B/G\rfloor\mathbb E_x[q_G(p_x)].
+\mathbb{E}[N_{\mathrm{mixed}}]=\lfloor B/G\rfloor\mathbb{E}_x[q_G(p_x)].
 $$
 
 例如 $B=32,p=0.5$，$G=2$ 得 8 组，$G=4$ 只得 7 组。每题更容易获得对比，不等于总对比更多。再看 $f_k(p)=1-(1-p)^k$，它单调且在 $k>1$ 时为凹函数：
 
 $$
-\mathbb E_x[f_k(p_x)]\le f_k(\mathbb E_x[p_x]),\qquad
-\Delta\mathrm{Pass@}k\approx\mathbb E_x[k(1-p_x)^{k-1}\Delta p_x].
+\mathbb{E}_x[f_k(p_x)]\le f_k(\mathbb{E}_x[p_x]),\qquad
+\Delta\mathrm{Pass@}k\approx\mathbb{E}_x[k(1-p_x)^{k-1}\Delta p_x].
 $$
 
 两题从 $(0.4,0.4)$ 变到 $(0.9,0)$，平均 Pass@1 从 0.4 升到 0.45，Pass@2 却从 0.64 降到 0.495。固定独立解码下，反转意味着有题退步，不证明题内多样性减少。恰在 $p$ 近零、覆盖率边际收益接近 $k$ 时，混合概率也接近零。

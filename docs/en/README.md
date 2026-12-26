@@ -17,7 +17,7 @@ The chapters match the companion textbook one for one. Exercise numbers are sepa
 | $A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)$ | Advantage relative to the state baseline |
 | $r_t(\theta)$ | PPO probability ratio for the same action under the current and old policies |
 | $D_{\mathrm{KL}}(p \parallel q)$ | KL divergence from p to q, with expectation under p |
-| $\operatorname{sg}[x]$ | Keep the value but stop the gradient, as in `x.detach()` |
+| $\mathrm{sg}[x]$ | Keep the value but stop the gradient, as in `x.detach()` |
 
 ## Study tracks
 

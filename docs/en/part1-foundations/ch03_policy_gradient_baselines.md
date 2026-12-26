@@ -1,6 +1,6 @@
 [简体中文](../../zh/part1-foundations/ch03_policy_gradient_baselines.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# 03 · Policy Gradients: REINFORCE and Baselines
+# Chapter 03 · Policy Gradients: REINFORCE and Baselines
 
 ## Overview & Core Question
 
@@ -27,7 +27,7 @@ Both weighted columns average to $0.16=p(1-p)$, the exact derivative of expected
 Number tokens from 1, let $s_t=(x,y_{<t})$, and use fixed rewards with no explicit parameter dependence. For a bounded completion length and $0<\gamma\le1$, maximize
 
 $$
-J(\theta)=\mathbb{E}_{x\sim\mathcal D,\ y\sim\pi_\theta(\cdot\mid x)}[R(x,y)],
+J(\theta)=\mathbb{E}_ {x\sim\mathcal{D},\ y\sim\pi_\theta(\cdot\mid x)}[R(x,y)],
 \qquad R(x,y)=\sum_{k=1}^T\gamma^{k-1}r_k.
 $$
 
@@ -44,7 +44,7 @@ $$
 At a fixed prefix the mean score vanishes by normalization:
 
 $$
-\mathbb{E}[g_t\mid s_t]=\sum_{v\in\mathcal V}\pi_\theta(v\mid s_t)
+\mathbb{E}[g_t\mid s_t]=\sum_{v\in\mathcal{V}}\pi_\theta(v\mid s_t)
 \nabla_\theta\log\pi_\theta(v\mid s_t)
 =\nabla_\theta\sum_v\pi_\theta(v\mid s_t)=0.
 $$
@@ -62,11 +62,11 @@ For rewards $(2,4)$ and $\gamma=0.5$, the returns-to-go are $(4,4)$ but the grad
 
 A prefix-only number satisfies $\mathbb{E}[g_t b(s_t)\mid s_t]=b(s_t)\mathbb{E}[g_t\mid s_t]=0$. Averaging over prefixes preserves zero. Hence replacing $G_t$ by $G_t-b(s_t)$ leaves the expected gradient unchanged. With $b=V^\pi$, conditioning on $(s_t,y_t)$ gives $Q^\pi(s_t,y_t)-V^\pi(s_t)=A^\pi(s_t,y_t)$ in expectation.
 
-For gradient ascent $\theta\gets\theta+\alpha\hat g$, minimize the following surrogate on fixed on-policy samples. Stop-gradient $\operatorname{sg}$ keeps the number but blocks its derivative. Set $b=0$ for plain REINFORCE.
+For gradient ascent $\theta\gets\theta+\alpha\hat{g}$, minimize the following surrogate on fixed on-policy samples. Stop-gradient $\mathrm{sg}$ keeps the number but blocks its derivative. Set $b=0$ for plain REINFORCE.
 
 $$
-L=-\frac1B\sum_{i=1}^B\sum_{t=1}^{T_i}\gamma^{t-1}
-\operatorname{sg}[G_{i,t}-b(s_{i,t})]\log\pi_\theta(y_{i,t}\mid s_{i,t}).
+L=-\frac{1}{B}\sum_{i=1}^B\sum_{t=1}^{T_i}\gamma^{t-1}
+\mathrm{sg}[G_{i,t}-b(s_{i,t})]\log\pi_\theta(y_{i,t}\mid s_{i,t}).
 $$
 
 ```text
@@ -86,7 +86,7 @@ repeat:
 
 ### 4. Which baseline minimizes variance?
 
-At one state and one step, put $h=g(G-b)$ and $w=\|g\|_2^2$. The trace of the conditional covariance is $\mathbb{E}[\|h\|_2^2\mid s]-\|\mathbb{E}[h\mid s]\|_2^2$. Its second term is independent of $b$. Differentiate the first:
+At one state and one step, put $h=g(G-b)$ and $w=\Vert g\Vert_2^2$. The trace of the conditional covariance is $\mathbb{E}[\Vert h\Vert_2^2\mid s]-\Vert\mathbb{E}[h\mid s]\Vert_2^2$. Its second term is independent of $b$. Differentiate the first:
 
 $$
 \frac{d}{db}\mathbb{E}[w(G-b)^2\mid s]
@@ -96,22 +96,22 @@ $$
 The curvature is $2\mathbb{E}[w\mid s]$. When positive, the unique minimizer and its gap from the value baseline are
 
 $$
-b^*(s)=\frac{\mathbb{E}[wG\mid s]}{\mathbb{E}[w\mid s]},\qquad
-b^*(s)-V^\pi(s)=\frac{\operatorname{Cov}(w,G\mid s)}{\mathbb{E}[w\mid s]}.
+b^{\star}(s)=\frac{\mathbb{E}[wG\mid s]}{\mathbb{E}[w\mid s]},\qquad
+b^{\star}(s)-V^\pi(s)=\frac{\mathrm{Cov}(w,G\mid s)}{\mathbb{E}[w\mid s]}.
 $$
 
 In the example the ratio is $0.032/0.16=0.2$. Large failure gradients make errors on failures expensive. Computing individual gradient norms for an LLM is costly, so a learned prefix value is a practical alternative, not a universal variance optimum.
 
 ### 5. Sharing information across responses
 
-For $B\ge2$ independent draws from one prompt, hold the other responses fixed. Their leave-one-out (LOO) mean $\bar R_{-i}$ is independent of draw $i$ given the prompt, so the score argument applies. The inclusive mean instead gives
+For $B\ge2$ independent draws from one prompt, hold the other responses fixed. Their leave-one-out (LOO) mean $\bar{R}_{-i}$ is independent of draw $i$ given the prompt, so the score argument applies. The inclusive mean instead gives
 
 $$
-R_i-\bar R=R_i-\frac{R_i+(B-1)\bar R_{-i}}B
-=\frac{B-1}{B}(R_i-\bar R_{-i}).
+R_i-\bar{R}=R_i-\frac{R_i+(B-1)\bar{R}_ {-i}}{B}
+=\frac{B-1}{B}(R_i-\bar{R}_{-i}).
 $$
 
-The expected sequence gradient shrinks by that same factor. For scores of 1 and 0 the centered rewards are $\pm0.5$ instead of $\pm1$. Another cheap option is a scalar EMA: use the old baseline first, **then** update $b\gets\beta b+(1-\beta)\bar R$ with $\beta$ typically 0.9 to 0.999. It misses differences between prompts and positions.
+The expected sequence gradient shrinks by that same factor. For scores of 1 and 0 the centered rewards are $\pm0.5$ instead of $\pm1$. Another cheap option is a scalar EMA: use the old baseline first, **then** update $b\gets\beta b+(1-\beta)\bar{R}$ with $\beta$ typically 0.9 to 0.999. It misses differences between prompts and positions.
 
 ## Pitfalls & Practical Insights
 
@@ -120,7 +120,7 @@ The expected sequence gradient shrinks by that same factor. For scores of 1 and 
 
 $$
 \Delta\log\pi_\theta(y_i\mid x_i)\approx
-\eta w_i\|g_i\|_2^2+\eta\sum_{j\ne i}w_j g_i^\top g_j.
+\eta w_i\Vert g_i\Vert_2^2+\eta\sum_{j\ne i}w_j g_i^\top g_j.
 $$
 
 > [!WARNING]

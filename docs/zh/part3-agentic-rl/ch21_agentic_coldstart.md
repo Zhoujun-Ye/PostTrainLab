@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part3-agentic-rl/ch21_agentic_coldstart.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 21 章 冷启动、RFT 与错误恢复
+# 第 21 章 · 冷启动、RFT 与错误恢复
 
 ## 1. 本章导读与核心问题
 
@@ -23,7 +23,7 @@ flowchart TD
 
 ### 先让成败同时出现
 
-令 $\mathcal T^+(x)=\{\tau:R(\tau)=1\}$，$p=P_{\theta_{\mathrm{old}}}(\mathcal T^+(x)\mid x)$。若每条成功路径都要经过一个采样概率为零的动作，则 $p=0$。此时所有回报和中心化优势都为零，采样得到的结果奖励梯度也为零。独立尝试 $G$ 次时：
+令 $\mathcal{T}^+(x)=\lbrace\tau:R(\tau)=1\rbrace$，$p=P_{\theta_{\mathrm{old}}}(\mathcal{T}^+(x)\mid x)$。若每条成功路径都要经过一个采样概率为零的动作，则 $p=0$。此时所有回报和中心化优势都为零，采样得到的结果奖励梯度也为零。独立尝试 $G$ 次时：
 
 $$
 P(\text{no pass})=(1-p)^G,\qquad
@@ -34,12 +34,12 @@ $$
 
 ### 为什么只模仿完美示范会累积错误
 
-行为克隆在专家历史 $d_{\pi^*}$ 上优化，部署时遇到的却是学生历史。若尚未偏航时每步偏离专家路径的条件概率恒为 $\varepsilon$，链式法则给出全程不偏航概率 $(1-\varepsilon)^T$。若只知道错误率上界，这个式子是生存概率的**下界**。恒定错误率为 2% 时，50 轮后约有 36% 全程不偏航。
+行为克隆在专家历史 $d_{\pi^{\star}}$ 上优化，部署时遇到的却是学生历史。若尚未偏航时每步偏离专家路径的条件概率恒为 $\varepsilon$，链式法则给出全程不偏航概率 $(1-\varepsilon)^T$。若只知道错误率上界，这个式子是生存概率的**下界**。恒定错误率为 2% 时，50 轮后约有 36% 全程不偏航。
 
 第一次偏离后，余下决策可能全错。到第 $k$ 步，曾经偏离的概率至多为 $k\varepsilon$。把有界的逐步额外代价相加，得到熟悉的最坏情况量级，而不是说终局失败概率二次增长：
 
 $$
-\sum_{k=1}^T k\varepsilon=\frac{\varepsilon T(T+1)}2=O(\varepsilon T^2).
+\sum_{k=1}^T k\varepsilon=\frac{\varepsilon T(T+1)}{2}=O(\varepsilon T^2).
 $$
 
 ### 拒绝采样微调（RFT）
@@ -47,22 +47,22 @@ $$
 让基础策略或教师在真实沙箱采样，保留通过验证的轨迹。只要 $p_{\mathrm{base}}(x)>0$，得到的就是条件分布：
 
 $$
-q^*(\tau\mid x)=
-\frac{P_{\pi_{\mathrm{base}}}(\tau\mid x)\,\mathbf{1}[R(\tau)=1]}
+q^{\star}(\tau\mid x)=
+\frac{P_{\pi_{\mathrm{base}}}(\tau\mid x)\thinspace\mathbf{1}[R(\tau)=1]}
 {p_{\mathrm{base}}(x)}.
 $$
 
 固定这个目标分布，用第 18 章的轨迹分解展开前向 KL：
 
 $$
-D_{\mathrm{KL}}(q^*\|P_\theta)
-=\mathbb E_{q^*}\left[\log q^*-\sum_k\log P_{\mathcal E}(o_k\mid h_k,a_k)
+D_{\mathrm{KL}}(q^{\star} \parallel P_\theta)
+=\mathbb{E}_ {q^{\star}}\left[\log q^{\star}-\sum_k\log P_{\mathcal{E}}(o_k\mid h_k,a_k)
 -\sum_k\log\pi_\theta(a_k\mid h_k)\right].
 $$
 
 $$
-D_{\mathrm{KL}}(q^*\|P_\theta)=C-
-\mathbb E_{q^*}\left[\sum_t m_t\log\pi_\theta(z_t\mid z_{<t})\right].
+D_{\mathrm{KL}}(q^{\star} \parallel P_\theta)=C-
+\mathbb{E}_ {q^{\star}}\left[\sum_t m_t\log\pi_\theta(z_t\mid z_{<t})\right].
 $$
 
 前两项不随学生变化，合入 $C$。可训练部分就是带掩码的负对数似然（NLL）。若目标路径概率为正，学生却给零概率，前向 KL 就是无穷大。因此它鼓励覆盖多种成功方式，却没法凭空补出样本中从未有过的恢复路径。
@@ -72,7 +72,7 @@ $$
 另一种获得真实错误现场的办法是让学生行动，请更强的教师给已采样的动作 token 打分。将稠密的反向 KL 信号代入掩码梯度：
 
 $$
-\hat A_t^{\mathrm{OPD}}=\log\pi_{\mathrm{teach}}(z_t\mid z_{<t})
+\hat{A}_ {t}^{\mathrm{OPD}}=\log\pi_{\mathrm{teach}}(z_t\mid z_{<t})
 -\log\pi_{\theta_{\mathrm{old}}}(z_t\mid z_{<t}).
 $$
 
@@ -93,7 +93,7 @@ $$
 在 `rft_loss` 中，把已验证且 $N_i=\sum_t m_{i,t}>0$ 的行放入集合 $I$。练习特意**先在轨迹内平均**再对行平均，不同于精确 KL 里的求和。长度 2 和 8 的路径若平均 NLL 分别为 1 和 3，结果是 2，而非合并 token 后的 2.6。
 
 $$
-L_{\mathrm{RFT}}=-\frac1{|I|}\sum_{i\in I}\frac1{N_i}\sum_t m_{i,t}\log p_{i,t},
+L_{\mathrm{RFT}}=-\frac{1}{|I|}\sum_{i\in I}\frac{1}{N_i}\sum_t m_{i,t}\log p_{i,t},
 \qquad L=L_{\mathrm{online}}+wL_{\mathrm{RFT}}.
 $$
 

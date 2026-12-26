@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch11_gspo.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 11 章　GSPO 与 TIS：两个比值，两种问题
+# 第 11 章 · GSPO 与 TIS：两个比值，两种问题
 
 ## 1. 本章导读与核心问题
 
@@ -38,16 +38,16 @@ $$
 若每步都是 1.01，1000 步的乘积已超过两万。只把运算搬到对数域能避免中间连乘溢出，却改变不了权重的尺度。GSPO 取 $L_i$ 次方根：
 
 $$
-u_i=\frac1{L_i}\sum_{t=1}^{L_i}
+u_i=\frac{1}{L_i}\sum_{t=1}^{L_i}
 [\log\pi_\theta(y_{i,t}\mid h_{i,t})-\log b(y_{i,t}\mid h_{i,t})],
 \qquad s_i=e^{u_i}=\left(\prod_t r_{i,t}\right)^{1/L_i}.
 $$
 
-现在答案是 1.01。这个几何平均是代理目标的一部分，不再是把旧序列分布精确换成新分布的重要性权重。沿用组内标准化优势 $\hat A_i=(R_i-\bar R)/(\hat\sigma+\delta)$，每条回答只比较一次：
+现在答案是 1.01。这个几何平均是代理目标的一部分，不再是把旧序列分布精确换成新分布的重要性权重。沿用组内标准化优势 $\hat{A}_i=(R_i-\bar{R})/(\hat{\sigma}+\delta)$，每条回答只比较一次：
 
 $$
-J_{\mathrm{GSPO}}=\mathbb E\left[\frac1G\sum_i
-\min(s_i\hat A_i,\operatorname{clip}(s_i,1-\epsilon_l,1+\epsilon_h)\hat A_i)\right].
+J_{\mathrm{GSPO}}=\mathbb{E}\left[\frac{1}{G}\sum_i
+\min(s_i\hat{A}_i,\mathrm{clip}(s_i,1-\epsilon_l,1+\epsilon_h)\hat{A}_i)\right].
 $$
 
 ### 共享裁剪开关，不共享梯度方向
@@ -55,9 +55,9 @@ $$
 记 $g_{i,t}=\nabla_\theta\log\pi_\theta(y_{i,t}\mid h_{i,t})$。旧策略冻结，故 $\nabla_\theta u_i=\sum_t g_{i,t}/L_i$。再用指数链式法则得 $\nabla_\theta s_i=s_i\nabla_\theta u_i$。用 $I$ 表示活动分支，忽略折点和 KL，单条回答在组平均前贡献
 
 $$
-\nabla_\theta J_i^{\mathrm{GRPO}}=\frac{\hat A_i}{L_i}\sum_t I_{i,t}r_{i,t}g_{i,t},
+\nabla_\theta J_i^{\mathrm{GRPO}}=\frac{\hat{A}_ {i}}{L_i}\sum_t I_{i,t}r_{i,t}g_{i,t},
 \qquad
-\nabla_\theta J_i^{\mathrm{GSPO}}=I_i\frac{s_i\hat A_i}{L_i}\sum_t g_{i,t}.
+\nabla_\theta J_i^{\mathrm{GSPO}}=I_i\frac{s_i\hat{A}_ {i}}{L_i}\sum_t g_{i,t}.
 $$
 
 正优势且 $s_i>1+\epsilon_h$，或负优势且 $s_i<1-\epsilon_l$ 时，$I_i=0$。起点比值全为一，两式相同。复用数据后才看得出不同：GSPO 让所有有效位置共用一个系数，但每个位置的 score 向量依然不同。
@@ -78,16 +78,16 @@ repeat epochs:
 同一个检查点，量化、并行、批处理和数值内核都可能使推理端分布 $a=\pi_{\mathrm{infer}}$ 与训练端旧分布 $b=\pi_{\mathrm{train}}$ 不同。把单个 token 的比值拆开：
 
 $$
-\frac{\pi_\theta}{a}=\underbrace{\frac{\pi_\theta}{b}}_{\mathrm{update}}
+\frac{\pi_\theta}{a}=\underbrace{\frac{\pi_\theta}{b}}_ {\mathrm{update}}
 \underbrace{\frac{b}{a}}_{\mathrm{engine}}.
 $$
 
-左边的整体变化可能在第一次更新前就不为一。固定前缀，若 $a$ 覆盖 $b$ 的支持集，$\rho(v)=b(v)/a(v)$ 使 $\mathbb E_a[\rho f]=\sum_v b(v)f(v)=\mathbb E_b[f]$。这只校正给定前缀的动作，不能补回没采到的前缀。
+左边的整体变化可能在第一次更新前就不为一。固定前缀，若 $a$ 覆盖 $b$ 的支持集，$\rho(v)=b(v)/a(v)$ 使 $\mathbb{E}_a[\rho f]=\sum_v b(v)f(v)=\mathbb{E}_b[f]$。这只校正给定前缀的动作，不能补回没采到的前缀。
 
-尾部 token 可能有 $a(v)=0.001,b(v)=0.02$，权重高达 20。设上限 $C=5$，对该 token 的指示函数，期望贡献从 0.02 降到 0.005。少掉的 0.015 就是截断偏差的大小。一般地，令 $(z)_+=\max(z,0)$，由 $\min(\rho,C)=\rho-(\rho-C)_+$ 得
+尾部 token 可能有 $a(v)=0.001,b(v)=0.02$，权重高达 20。设上限 $C=5$，对该 token 的指示函数，期望贡献从 0.02 降到 0.005。少掉的 0.015 就是截断偏差的大小。一般地，令 $(z)_ +=\max(z,0)$，由 $\min(\rho,C)=\rho-(\rho-C)_+$ 得
 
 $$
-\mathbb E_a[\min(\rho,C)f]=\mathbb E_b[f]-\mathbb E_a[(\rho-C)_+f].
+\mathbb{E}_ {a}[\min(\rho,C)f]=\mathbb{E}_ {b}[f]-\mathbb{E}_ {a}[(\rho-C)_+f].
 $$
 
 上限越小，尾部影响越受限，但丢掉的权重越多。若 $f$ 可正可负，偏差方向不固定。令 $C$ 趋于无穷可恢复精确校正，也可能让方差重新变大。

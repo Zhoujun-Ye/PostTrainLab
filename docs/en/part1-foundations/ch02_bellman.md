@@ -1,6 +1,6 @@
 [简体中文](../../zh/part1-foundations/ch02_bellman.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# 02 · Bellman Equations
+# Chapter 02 · Bellman Equations
 
 ## Overview & Core Question
 
@@ -47,7 +47,7 @@ $$
 For token generation, appending a chosen token fixes the successor. Only the token draw remains to be averaged for deterministic rewards:
 
 $$
-V^\pi(x,y_{<t})=\mathbb{E}_{y_t\sim\pi(\cdot\mid x,y_{<t})}
+V^\pi(x,y_{<t})=\mathbb{E}_ {y_t\sim\pi(\cdot\mid x,y_{<t})}
 [r_t+\gamma V^\pi(x,y_{\le t})].
 $$
 
@@ -67,7 +67,7 @@ V^\pi=r^\pi+\gamma P^\pi V^\pi
 \quad\Longleftrightarrow\quad (I-\gamma P^\pi)V^\pi=r^\pi.
 $$
 
-Why does the inverse exist for $\gamma<1$? Put $M=\gamma P^\pi$. Nonnegative rows give $\|P^\pi\|_\infty=1$, so $\|M^k\|_\infty\le\gamma^k$. Multiplication cancels every interior power:
+Why does the inverse exist for $\gamma<1$? Put $M=\gamma P^\pi$. Nonnegative rows give $\Vert P^\pi\Vert_\infty=1$, so $\Vert M^k\Vert_\infty\le\gamma^k$. Multiplication cancels every interior power:
 
 $$
 (I-M)\sum_{k=0}^{N-1}M^k=I-M^N.
@@ -82,34 +82,34 @@ $$
 
 ### Optimality and fixed points
 
-Let $V^*,Q^*$ maximize the corresponding values over policies in a finite discounted MDP. Every policy average obeys $V^\pi(s)\le\max_a Q^\pi(s,a)\le\max_a Q^*(s,a)$. Conversely, choose a maximizing first action and follow an optimal policy afterward. That achieves the upper bound, proving $V^*(s)=\max_a Q^*(s,a)$. Substitution gives both optimality equations:
+Let $V^{\star},Q^{\star}$ maximize the corresponding values over policies in a finite discounted MDP. Every policy average obeys $V^\pi(s)\le\max_a Q^\pi(s,a)\le\max_a Q^{\star}(s,a)$. Conversely, choose a maximizing first action and follow an optimal policy afterward. That achieves the upper bound, proving $V^{\star}(s)=\max_a Q^{\star}(s,a)$. Substitution gives both optimality equations:
 
 $$
-V^*(s)=\max_a\left[r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^*(s')\right].
+V^{\star}(s)=\max_a\left[r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^{\star}(s')\right].
 $$
 
 $$
-Q^*(s,a)=r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)\max_b Q^*(s',b).
+Q^{\star}(s,a)=r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)\max_b Q^{\star}(s',b).
 $$
 
 Notice where the maximum sits: the next action can depend on the observed successor. To iterate, define $F_V(s,a)=r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V(s')$. Then the two operators on candidate tables are
 
 $$
 (\mathcal{T}^\pi V)(s)=\sum_a\pi(a\mid s)F_V(s,a),\qquad
-(\mathcal{T}^* V)(s)=\max_a F_V(s,a).
+(\mathcal{T}^{\star} V)(s)=\max_a F_V(s,a).
 $$
 
-**Contraction proof.** Set $d=\|U-V\|_\infty=\max_s|U(s)-V(s)|$. Rewards cancel, and a probability average cannot amplify the largest difference, so $|F_U-F_V|\le\gamma d$ pointwise. Another average preserves the bound. So does a maximum, even if the winning action changes: $f(a)\le\max_b g(b)+\max_b|f(b)-g(b)|$. Maximize the left and swap $f,g$ to obtain
+**Contraction proof.** Set $d=\Vert U-V\Vert_\infty=\max_s|U(s)-V(s)|$. Rewards cancel, and a probability average cannot amplify the largest difference, so $|F_U-F_V|\le\gamma d$ pointwise. Another average preserves the bound. So does a maximum, even if the winning action changes: $f(a)\le\max_b g(b)+\max_b|f(b)-g(b)|$. Maximize the left and swap $f,g$ to obtain
 
 $$
 |\max_a f(a)-\max_a g(a)|\le\max_a|f(a)-g(a)|.
 $$
 
-For either operator $\mathcal{T}$, $\|\mathcal{T}U-\mathcal{T}V\|_\infty\le\gamma d$. For $\gamma<1$, the finite table space is complete, so Banach's fixed-point theorem gives a unique solution $W$ for each operator ($V^\pi$ or $V^*$). Compare each synchronous iterate to $\mathcal{T}W=W$ and repeat:
+For either operator $\mathcal{T}$, $\Vert\mathcal{T}U-\mathcal{T}V\Vert_\infty\le\gamma d$. For $\gamma<1$, the finite table space is complete, so Banach's fixed-point theorem gives a unique solution $W$ for each operator ($V^\pi$ or $V^{\star}$). Compare each synchronous iterate to $\mathcal{T}W=W$ and repeat:
 
 $$
-\|V_k-W\|_\infty\le\gamma\|V_{k-1}-W\|_\infty
-\le\gamma^k\|V_0-W\|_\infty.
+\Vert V_k-W\Vert_\infty\le\gamma\Vert V_{k-1}-W\Vert_\infty
+\le\gamma^k\Vert V_0-W\Vert_\infty.
 $$
 
 **Value Iteration** (synchronous sweeps, positive tolerance):

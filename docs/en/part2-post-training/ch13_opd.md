@@ -1,6 +1,6 @@
 [简体中文](../../zh/part2-post-training/ch13_opd.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# Chapter 13: On-Policy Distillation (OPD)
+# Chapter 13 · On-Policy Distillation (OPD)
 
 ## 1. Overview & Core Question
 
@@ -28,11 +28,11 @@ Both models agree on the first action, yet the student struggles downstream. A l
 Fix a prompt $x$. Write $p=\pi_\theta$ for the student, $q$ for the teacher and $h_t=(x,y_{<t})$. The factorization $p(y\mid x)=\prod_t p(y_t\mid h_t)$ holds for both models. Hence:
 
 $$
-D_{\mathrm{KL}}(q\|p)=C_q-\mathbb E_{y\sim q}\sum_t\log p(y_t\mid h_t),
+D_{\mathrm{KL}}(q \parallel p)=C_q-\mathbb{E}_{y\sim q}\sum_t\log p(y_t\mid h_t),
 $$
 
 $$
-J=-D_{\mathrm{KL}}(p\|q)=\mathbb E_{y\sim p}\sum_t r_t,\qquad
+J=-D_{\mathrm{KL}}(p \parallel q)=\mathbb{E}_{y\sim p}\sum_t r_t,\qquad
 r_t=\log q(y_t\mid h_t)-\log p(y_t\mid h_t).
 $$
 
@@ -47,24 +47,24 @@ $$
 =-\nabla_\theta\sum_y p(y)=0.
 $$
 
-What remains differentiates the sampling distribution. Substituting $\nabla_\theta p(y)=p(y)\sum_t S_t$ gives $\sum_{t,u}\mathbb E[S_t r_u]$. For $u<t$, conditioning on the prefix fixes $r_u$, continuations sum to one, and
+What remains differentiates the sampling distribution. Substituting $\nabla_\theta p(y)=p(y)\sum_t S_t$ gives $\sum_{t,u}\mathbb{E}[S_t r_u]$. For $u<t$, conditioning on the prefix fixes $r_u$, continuations sum to one, and
 
 $$
-\mathbb E[S_t\mid h_t]=\sum_v\nabla_\theta p(v\mid h_t)=0.
+\mathbb{E}[S_t\mid h_t]=\sum_v\nabla_\theta p(v\mid h_t)=0.
 $$
 
 Thus only past terms disappear. The current action changes future prefixes:
 
 $$
-\nabla_\theta J=\mathbb E_{y\sim p}\left[\sum_t S_t\sum_{u=t}^{|y|}r_u\right].
+\nabla_\theta J=\mathbb{E}_ {y\sim p}\left[\sum_t S_t\sum_{u=t}^{|y|}r_u\right].
 $$
 
 Instead freeze the old student's prefix distribution $d_{\mathrm{old}}$ and maximize only next-token negative KL. The same normalization proof now runs over one vocabulary:
 
 $$
-\nabla_\theta\mathbb E_{h_t\sim d_{\mathrm{old}}}
-[-D_{\mathrm{KL}}(p(\cdot\mid h_t)\|q(\cdot\mid h_t))]
-=\mathbb E_{h_t\sim d_{\mathrm{old}},\,y_t\sim p}[S_t r_t].
+\nabla_\theta\mathbb{E}_ {h_t\sim d_{\mathrm{old}}}
+[-D_{\mathrm{KL}}(p(\cdot\mid h_t) \parallel q(\cdot\mid h_t))]
+=\mathbb{E}_ {h_t\sim d_{\mathrm{old}},\thinspace y_t\sim p}[S_t r_t].
 $$
 
 PPO can freeze prefixes yet retain future effects through exact advantages. Here the credit itself is immediate. Summing the vocabulary removes conditional sampling noise; refreshing rollouts changes coverage. Neither restores future credit.
@@ -87,7 +87,7 @@ Outcome-only GRPO shares one advantage across a completion. OPD pinpoints disagr
 > Teacher preference is not correctness. A weak geometry teacher may suppress a valid construction. Audit high-disagreement answers with an independent verifier before balancing RLVR and OPD.
 
 > [!TIP]
-> The sampled loss can be negative. For selected student and teacher log-probs $s,t$, the ratio $e^{s-\operatorname{sg}(s)}$ equals one forward but supplies $\nabla_\theta s$ backward. Substituting a constant disconnects the graph; differentiating $s-t$ directly loses the disagreement weight.
+> The sampled loss can be negative. For selected student and teacher log-probs $s,t$, the ratio $e^{s-\mathrm{sg}(s)}$ equals one forward but supplies $\nabla_\theta s$ backward. Substituting a constant disconnects the graph; differentiating $s-t$ directly loses the disagreement weight.
 
 ## 5. Hands-On Exercises & Self-Check
 

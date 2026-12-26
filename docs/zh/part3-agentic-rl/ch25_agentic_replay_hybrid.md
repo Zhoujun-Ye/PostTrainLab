@@ -31,7 +31,7 @@ flowchart TD
 先考虑行为策略 $\pi_\beta$ 在任务 $x$ 上采到的**未经筛选**的轨迹 $\tau$。假设行为分布覆盖目标分布，初始条件与环境转移机制相同。每轮贡献一个动作概率和一个观测概率：
 
 $$
-P_\pi(\tau\mid x)=\prod_{k=1}^T\pi(a_k\mid h_k)P_{\mathcal E}(o_k\mid h_k,a_k).
+P_\pi(\tau\mid x)=\prod_{k=1}^T\pi(a_k\mid h_k)P_{\mathcal{E}}(o_k\mid h_k,a_k).
 $$
 
 在同一条记录上取比值，观测因子相消。再把每个动作按自回归方式展开为 token $z_t$，只在策略动作处令 $m_t=1$：
@@ -42,14 +42,14 @@ w(\tau)=\frac{P_\theta(\tau\mid x)}{P_{\pi_\beta}(\tau\mid x)}
 =\prod_{t:m_t=1}\frac{\pi_\theta(z_t\mid z_{<t})}{\pi_\beta(z_t\mid z_{<t})}.
 $$
 
-工具输出虽然不进入乘积，仍是 $z_{<t}$ 的一部分。对轨迹统计量 $f$，加权后 $\mathbb E_{P_{\pi_\beta}}[wf]$ 等于 $\mathbb E_{P_\theta}[f]$。但哪怕每次比值只有 1.01，连乘 1,000 次也约为 20,959。对数域求和能改善数值稳定性，解决不了统计方差问题。
+工具输出虽然不进入乘积，仍是 $z_{<t}$ 的一部分。对轨迹统计量 $f$，加权后 $\mathbb{E}_ {P_{\pi_\beta}}[wf]$ 等于 $\mathbb{E}_ {P_\theta}[f]$。但哪怕每次比值只有 1.01，连乘 1,000 次也约为 20,959。对数域求和能改善数值稳定性，解决不了统计方差问题。
 
 ### 选择偏差：哪些轨迹被留下了？
 
 记行为策略的成功概率为 $p_\beta(x)>0$。只保留成功轨迹后，采样分布变为
 
 $$
-q_+(\tau\mid x)=\frac{P_{\pi_\beta}(\tau\mid x)\mathbf{1}\{R(\tau)=1\}}{p_\beta(x)}.
+q_+(\tau\mid x)=\frac{P_{\pi_\beta}(\tau\mid x)\mathbf{1}\lbrace R(\tau)=1\rbrace}{p_\beta(x)}.
 $$
 
 给这个分布乘上 $w$，筛选指示函数和归一化因子都还在。即使两个策略完全相同、$w=1$，也不可能抽出失败轨迹。仅凭普通策略比值无法从全胜缓存还原完整轨迹分布。
@@ -57,13 +57,13 @@ $$
 固定组大小为 $G$，放入一条必胜轨迹和 $G-1$ 条独立在线轨迹，后者成功率为 $p=p_{\theta_{\mathrm{old}}}(x)$。由期望的线性性，
 
 $$
-\bar R_{\mathrm{mix}}=\frac{1+\sum_{i=1}^{G-1}R_i}{G},
-\qquad \mathbb E[\bar R_{\mathrm{mix}}]=\frac{1+(G-1)p}{G}
+\bar{R}_ {\mathrm{mix}}=\frac{1+\sum_{i=1}^{G-1}R_i}{G},
+\qquad \mathbb{E}[\bar{R}_{\mathrm{mix}}]=\frac{1+(G-1)p}{G}
 =p+\frac{1-p}{G}.
 $$
 
 $$
-\mathbb E[R_i-\bar R_{\mathrm{mix}}]=-\frac{1-p}{G}
+\mathbb{E}[R_i-\bar{R}_{\mathrm{mix}}]=-\frac{1-p}{G}
 \quad (i\text{ online}).
 $$
 
@@ -71,20 +71,20 @@ $$
 
 ### Off-Policy Hybrid：合并损失，分开算基线
 
-仅用新数据最小化 $\mathcal L_{\mathrm{RL}}=-J_{\mathrm{RL}}$。对固定缓存 $\mathcal B_+$ 中每条满足 $N^+=\sum_t m_t>0$ 的已验证轨迹，先在轨迹内平均动作负对数似然（NLL），再在轨迹间平均：
+仅用新数据最小化 $\mathcal{L}_ {\mathrm{RL}}=-J_{\mathrm{RL}}$。对固定缓存 $\mathcal{B}_+$ 中每条满足 $N^+=\sum_t m_t>0$ 的已验证轨迹，先在轨迹内平均动作负对数似然（NLL），再在轨迹间平均：
 
 $$
-\mathcal L_{\mathrm{hybrid}}=\mathcal L_{\mathrm{RL}}
--\lambda_{\mathrm{NLL}}\mathbb E_{\tau^+\sim\mathcal B_+}
-\left[\frac1{N^+}\sum_t m_t\log\pi_\theta(z_t\mid z_{<t})\right].
+\mathcal{L}_ {\mathrm{hybrid}}=\mathcal{L}_ {\mathrm{RL}}
+-\lambda_{\mathrm{NLL}}\mathbb{E}_ {\tau^+\sim\mathcal{B}_ +}
+\left[\frac{1}{N^+}\sum_t m_t\log\pi_\theta(z_t\mid z_{<t})\right].
 $$
 
 求导时缓存固定，不用对抽样概率求导；但当前策略给回放动作算出的对数概率**必须**保留梯度：
 
 $$
-\nabla_\theta\mathcal L_{\mathrm{hybrid}}=\nabla_\theta\mathcal L_{\mathrm{RL}}
--\lambda_{\mathrm{NLL}}\mathbb E_{\tau^+\sim\mathcal B_+}
-\left[\frac1{N^+}\sum_t m_t\nabla_\theta\log\pi_\theta(z_t\mid z_{<t})\right].
+\nabla_\theta\mathcal{L}_ {\mathrm{hybrid}}=\nabla_\theta\mathcal{L}_ {\mathrm{RL}}
+-\lambda_{\mathrm{NLL}}\mathbb{E}_ {\tau^+\sim\mathcal{B}_ +}
+\left[\frac{1}{N^+}\sum_t m_t\nabla_\theta\log\pi_\theta(z_t\mid z_{<t})\right].
 $$
 
 当 $\lambda_{\mathrm{NLL}}>0$ 时，梯度下降会提高示范动作的似然，方向对应从示范分布到策略的正向 KL。这样有机会让在线策略重新采到足够多的成功样本，恢复组内比较。这是主动加入的辅助目标，不是对在线 RL 的无偏还原。

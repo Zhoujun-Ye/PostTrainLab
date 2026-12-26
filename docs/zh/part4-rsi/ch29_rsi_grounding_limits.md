@@ -22,31 +22,31 @@ flowchart TD
     F --> H
 ```
 
-通过样本中只有 $90/189\approx47.6\%$ 正确。从相同分布多抽十倍，两类数量一起放大，精确率不会因此改善。漏掉的十个正解也很重要：如果它们恰好用了冷门但有效的策略，下一代可能再也见不到它。
+通过样本中只有 $90/189\approx47.6$% 正确。从相同分布多抽十倍，两类数量一起放大，精确率不会因此改善。漏掉的十个正解也很重要：如果它们恰好用了冷门但有效的策略，下一代可能再也见不到它。
 
 ## 3. 核心数学与算法
 
 ### 1. Model Collapse：分布越收越窄，中心却在游走
 
-从 $\mathcal N(\mu_0,\sigma_0^2)$ 出发。每代从上一代拟合的分布独立抽取 $n\ge2$ 个观测，丢弃旧数据，再用最大似然拟合高斯分布。记均值和方差为 $m_k,v_k$，初值 $m_0=\mu_0,v_0=\sigma_0^2$。注意分母是 $n$，不是 $n-1$。
+从 $\mathcal{N}(\mu_0,\sigma_0^2)$ 出发。每代从上一代拟合的分布独立抽取 $n\ge2$ 个观测，丢弃旧数据，再用最大似然拟合高斯分布。记均值和方差为 $m_k,v_k$，初值 $m_0=\mu_0,v_0=\sigma_0^2$。注意分母是 $n$，不是 $n-1$。
 
 $$
-m_k=\frac1n\sum_i Y_i,\qquad
-v_k=\frac1n\sum_i(Y_i-m_k)^2
-=\frac1n\sum_i(Y_i-m_{k-1})^2-(m_k-m_{k-1})^2.
+m_k=\frac{1}{n}\sum_i Y_i,\qquad
+v_k=\frac{1}{n}\sum_i(Y_i-m_k)^2
+=\frac{1}{n}\sum_i(Y_i-m_{k-1})^2-(m_k-m_{k-1})^2.
 $$
 
-最后一步绕旧中心展开，平均偏差正好等于均值位移。给定历史 $\mathcal F_{k-1}$，第一项期望为 $v_{k-1}$；由独立性，位移平方的期望为 $v_{k-1}/n$。令 $r=(n-1)/n$，反复使用全期望公式：
+最后一步绕旧中心展开，平均偏差正好等于均值位移。给定历史 $\mathcal{F}_ {k-1}$，第一项期望为 $v_{k-1}$；由独立性，位移平方的期望为 $v_{k-1}/n$。令 $r=(n-1)/n$，反复使用全期望公式：
 
 $$
-\mathbb E[v_k\mid\mathcal F_{k-1}]=r v_{k-1},\qquad
-\mathbb E v_k=r^k\sigma_0^2.
+\mathbb{E}[v_k\mid\mathcal{F}_ {k-1}]=r v_{k-1},\qquad
+\mathbb{E} v_k=r^k\sigma_0^2.
 $$
 
-再令 $\xi_j=m_j-m_{j-1}$。条件均值为零，所以 $\mathbb E m_k=\mu_0$。这**不代表**单次运行会被拉回原点。对 $i<j$，早先的位移已知，故 $\mathbb E[\xi_i\xi_j]=\mathbb E[\xi_i\,\mathbb E(\xi_j\mid\mathcal F_{j-1})]=0$。于是方差可以相加：
+再令 $\xi_j=m_j-m_{j-1}$。条件均值为零，所以 $\mathbb{E} m_k=\mu_0$。这**不代表**单次运行会被拉回原点。对 $i<j$，早先的位移已知，故 $\mathbb{E}[\xi_i\xi_j]=\mathbb{E}[\xi_i\thinspace\mathbb{E}(\xi_j\mid\mathcal{F}_{j-1})]=0$。于是方差可以相加：
 
 $$
-\operatorname{Var}(m_k-\mu_0)=\sum_{j=1}^k\frac{\mathbb E v_{j-1}}{n}
+\mathrm{Var}(m_k-\mu_0)=\sum_{j=1}^k\frac{\mathbb{E} v_{j-1}}{n}
 =\frac{\sigma_0^2}{n}\sum_{j=0}^{k-1}r^j
 =\sigma_0^2(1-r^k).
 $$
@@ -57,29 +57,29 @@ $$
 
 概率质量为 $a$ 的策略，在独立样本中缺席的概率为 $(1-a)^n\approx e^{-na}$（$a$ 很小时）。取 $a=0.001,n=100$，缺席概率约 90.5%。若直接用未平滑频数重估，缺席就是零概率；没有外部数据，零就是吸收态。
 
-这个模型的支持集不会扩大。熵却未必**每次**都降：90:10 的分布也能抽出 50:50 的样本。由于 $\mathbb E[p_{k+1}\mid p_k]=p_k$，由熵的凹性可知条件期望不增。神经网络共享参数，并不一定有严格的零概率吸收态。不要把高斯衰减率直接套给大模型，应直接检查行为。
+这个模型的支持集不会扩大。熵却未必**每次**都降：90:10 的分布也能抽出 50:50 的样本。由于 $\mathbb{E}[p_{k+1}\mid p_k]=p_k$，由熵的凹性可知条件期望不增。神经网络共享参数，并不一定有严格的零概率吸收态。不要把高斯衰减率直接套给大模型，应直接检查行为。
 
 两道等权题的成功率从 $(0.8,0.1)$ 变为 $(1,0)$。平均 Pass@1 从 45% 升到 50%。但逐题计算 $1-(1-p_x)^{10}$ 再平均，Pass@10 却从约 82.6% 跌到 50%。有一整道题已经解不出来了。
 
 ### 3. Proxy Reward 与验证瓶颈
 
-记代理奖励为 $\hat R=R^*+\delta$。最大化 $\mathbb E_\pi\hat R-\beta D_{\mathrm{KL}}(\pi\Vert \pi_{\mathrm{ref}})$ 得到下式。这里 $\beta>0$ 是惩罚系数，等于第 28 章逆温度的**倒数**。
+记代理奖励为 $\hat{R}=R^{\star}+\delta$。最大化 $\mathbb{E}_ {\pi}\hat{R}-\beta D_{\mathrm{KL}}(\pi \parallel \pi_{\mathrm{ref}})$ 得到下式。这里 $\beta>0$ 是惩罚系数，等于第 28 章逆温度的**倒数**。
 
 $$
-\pi_\beta(y\mid x)\propto\pi_{\mathrm{ref}}(y\mid x)e^{\hat R(x,y)/\beta},\qquad
-\mathbb E_{\pi_\beta}R^*=\mathbb E_{\pi_\beta}\hat R-\mathbb E_{\pi_\beta}\delta.
+\pi_\beta(y\mid x)\propto\pi_{\mathrm{ref}}(y\mid x)e^{\hat{R}(x,y)/\beta},\qquad
+\mathbb{E}_ {\pi_\beta}R^{\star}=\mathbb{E}_ {\pi_\beta}\hat{R}-\mathbb{E}_ {\pi_\beta}\delta.
 $$
 
 在参考分布上均值为零的误差，经过筛选后均值可能为正。$\beta$ 越小，高代理分越占优势。若代理分增加 0.08，平均误差却增加 0.12，**真实效用反而损失 0.04**。同源自评模型可能与生成器共享盲点。
 
-二元验证下，记 $p^*=\mathbb P(R^*=1)$，误报率 $f=\mathbb P(\hat R=1\mid R^*=0)$，漏报率 $h=\mathbb P(\hat R=0\mid R^*=1)$。先按真实结果划分，再以通过为条件：
+二元验证下，记 $p^{\star}=\mathbb{P}(R^{\star}=1)$，误报率 $f=\mathbb{P}(\hat{R}=1\mid R^{\star}=0)$，漏报率 $h=\mathbb{P}(\hat{R}=0\mid R^{\star}=1)$。先按真实结果划分，再以通过为条件：
 
 $$
-\mathbb P(\hat R=1)=p^*(1-h)+(1-p^*)f,\qquad
-\mathbb P(R^*=1\mid\hat R=1)=\frac{p^*(1-h)}{p^*(1-h)+(1-p^*)f}.
+\mathbb{P}(\hat{R}=1)=p^{\star}(1-h)+(1-p^{\star})f,\qquad
+\mathbb{P}(R^{\star}=1\mid\hat{R}=1)=\frac{p^{\star}(1-h)}{p^{\star}(1-h)+(1-p^{\star})f}.
 $$
 
-要让真阳性过半，在 $0<p^*<1$ 时必须有 $f<p^*(1-h)/(1-p^*)$。开头例子的门槛约为 0.91%。即使确定性检查器一行没改，策略找到新的错误类型后，$f$ 也可能升高。要在当代输出上重新估计。
+要让真阳性过半，在 $0<p^{\star}<1$ 时必须有 $f<p^{\star}(1-h)/(1-p^{\star})$。开头例子的门槛约为 0.91%。即使确定性检查器一行没改，策略找到新的错误类型后，$f$ 也可能升高。要在当代输出上重新估计。
 
 ## 4. 常见陷阱与工程洞察
 

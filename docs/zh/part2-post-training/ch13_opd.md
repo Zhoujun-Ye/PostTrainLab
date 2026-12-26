@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch13_opd.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 13 章：在学生走过的路上教它：On-Policy Distillation（OPD）
+# 第 13 章 · 在学生走过的路上教它：On-Policy Distillation（OPD）
 
 ## 1. 本章导读与核心问题
 
@@ -28,11 +28,11 @@ reward-to-go      -1.5         0           -1.5       +0.5
 固定提示 $x$，记学生为 $p=\pi_\theta$，老师为 $q$，$h_t=(x,y_{<t})$。自回归分解 $p(y\mid x)=\prod_t p(y_t\mid h_t)$ 对老师同样成立。于是：
 
 $$
-D_{\mathrm{KL}}(q\|p)=C_q-\mathbb E_{y\sim q}\sum_t\log p(y_t\mid h_t),
+D_{\mathrm{KL}}(q \parallel p)=C_q-\mathbb{E}_{y\sim q}\sum_t\log p(y_t\mid h_t),
 $$
 
 $$
-J=-D_{\mathrm{KL}}(p\|q)=\mathbb E_{y\sim p}\sum_t r_t,\qquad
+J=-D_{\mathrm{KL}}(p \parallel q)=\mathbb{E}_{y\sim p}\sum_t r_t,\qquad
 r_t=\log q(y_t\mid h_t)-\log p(y_t\mid h_t).
 $$
 
@@ -47,24 +47,24 @@ $$
 =-\nabla_\theta\sum_y p(y)=0.
 $$
 
-剩下的是采样分布的导数。代入 $\nabla_\theta p(y)=p(y)\sum_t S_t$ 得到 $\sum_{t,u}\mathbb E[S_t r_u]$。当 $u<t$，给定前缀后 $r_u$ 已确定，未来续写的条件概率求和为 1，而
+剩下的是采样分布的导数。代入 $\nabla_\theta p(y)=p(y)\sum_t S_t$ 得到 $\sum_{t,u}\mathbb{E}[S_t r_u]$。当 $u<t$，给定前缀后 $r_u$ 已确定，未来续写的条件概率求和为 1，而
 
 $$
-\mathbb E[S_t\mid h_t]=\sum_v\nabla_\theta p(v\mid h_t)=0.
+\mathbb{E}[S_t\mid h_t]=\sum_v\nabla_\theta p(v\mid h_t)=0.
 $$
 
 所以只能删去过去，不能删去未来。当前动作会改变未来前缀：
 
 $$
-\nabla_\theta J=\mathbb E_{y\sim p}\left[\sum_t S_t\sum_{u=t}^{|y|}r_u\right].
+\nabla_\theta J=\mathbb{E}_ {y\sim p}\left[\sum_t S_t\sum_{u=t}^{|y|}r_u\right].
 $$
 
 若改为固定旧学生前缀分布 $d_{\mathrm{old}}$，只最大化下一步的负 KL，同样的归一化证明只在词表内做一次：
 
 $$
-\nabla_\theta\mathbb E_{h_t\sim d_{\mathrm{old}}}
-[-D_{\mathrm{KL}}(p(\cdot\mid h_t)\|q(\cdot\mid h_t))]
-=\mathbb E_{h_t\sim d_{\mathrm{old}},\,y_t\sim p}[S_t r_t].
+\nabla_\theta\mathbb{E}_ {h_t\sim d_{\mathrm{old}}}
+[-D_{\mathrm{KL}}(p(\cdot\mid h_t) \parallel q(\cdot\mid h_t))]
+=\mathbb{E}_ {h_t\sim d_{\mathrm{old}},\thinspace y_t\sim p}[S_t r_t].
 $$
 
 PPO 即便固定前缀，也能用精确优势携带未来影响。这里主动换成了即时差值。全词表求和消除给定前缀的抽样噪声，刷新 rollout 改变覆盖范围，两者都补不回未来项。
@@ -87,7 +87,7 @@ maximize masked PPO, DAPO or CISPO gain with this credit
 > 老师偏好不等于正确性。若老师不擅长几何，可能压制正确的辅助线解法。用独立 Verifier 检查高分歧答案，再决定 RLVR 和 OPD 的权重。
 
 > [!TIP]
-> 练习中的采样损失可为负。令 $s,t$ 为学生和老师在抽中 token 上的 log-prob。比率 $e^{s-\operatorname{sg}(s)}$ 前向为 1，反向提供 $\nabla_\theta s$。直接替换成常数会切断梯度；直接对 $s-t$ 求导又丢掉了分歧权重。
+> 练习中的采样损失可为负。令 $s,t$ 为学生和老师在抽中 token 上的 log-prob。比率 $e^{s-\mathrm{sg}(s)}$ 前向为 1，反向提供 $\nabla_\theta s$。直接替换成常数会切断梯度；直接对 $s-t$ 求导又丢掉了分歧权重。
 
 ## 5. 动手练习与自测
 

@@ -26,21 +26,21 @@ Fix $x$ and abbreviate $q=\pi_{\mathrm{ref}}(\cdot\mid x)$. Restrict policies to
 
 $$
 Z(x)=\sum_y q(y)e^{r(x,y)/\beta},\qquad
-\pi^*(y\mid x)=\frac{q(y)e^{r(x,y)/\beta}}{Z(x)}.
+\pi^{\star}(y\mid x)=\frac{q(y)e^{r(x,y)/\beta}}{Z(x)}.
 $$
 
-This normalizes by construction. Why is it the unique optimum? Move reward inside the logarithm, then substitute $Z(x)\pi^*$ in the denominator:
+This normalizes by construction. Why is it the unique optimum? Move reward inside the logarithm, then substitute $Z(x)\pi^{\star}$ in the denominator:
 
 $$
-\mathbb E_\pi[r]-\beta D_{\mathrm{KL}}(\pi\|q)
-=-\beta\mathbb E_\pi\log\frac{\pi(y)}{q(y)e^{r(x,y)/\beta}}
-=\beta\log Z(x)-\beta D_{\mathrm{KL}}(\pi\|\pi^*).
+\mathbb{E}_ {\pi}[r]-\beta D_{\mathrm{KL}}(\pi \parallel q)
+=-\beta\mathbb{E}_ {\pi}\log\frac{\pi(y)}{q(y)e^{r(x,y)/\beta}}
+=\beta\log Z(x)-\beta D_{\mathrm{KL}}(\pi \parallel \pi^{\star}).
 $$
 
-Apply $-\log u\ge 1-u$ with $u=\pi^*/\pi$ wherever $\pi>0$. The divergence is at least $1-\sum_{y:\pi(y)>0}\pi^*(y)\ge0$, with equality only for identical distributions. This gives a unique Gibbs policy per prompt. Inverting it leaves a prompt-specific offset:
+Apply $-\log u\ge 1-u$ with $u=\pi^{\star}/\pi$ wherever $\pi>0$. The divergence is at least $1-\sum_{y:\pi(y)>0}\pi^{\star}(y)\ge0$, with equality only for identical distributions. This gives a unique Gibbs policy per prompt. Inverting it leaves a prompt-specific offset:
 
 $$
-r(x,y)=\beta\log\frac{\pi^*(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}+\beta\log Z(x).
+r(x,y)=\beta\log\frac{\pi^{\star}(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}+\beta\log Z(x).
 $$
 
 Step 2: Why not enumerate completions?
@@ -53,7 +53,7 @@ u_\theta(y)=\sum_{t=1}^{|y|}\log\frac{\pi_\theta(y_t\mid x,y_{<t})}{\pi_{\mathrm
 $$
 
 $$
-\mathcal L_{\mathrm{DPO}}=-\mathbb E_{(x,y_w,y_l)\sim\mathcal D_{\mathrm{pref}}}
+\mathcal{L}_ {\mathrm{DPO}}=-\mathbb{E}_ {(x,y_w,y_l)\sim\mathcal{D}_ {\mathrm{pref}}}
 [\log\sigma(\Delta_\theta)].
 $$
 
@@ -64,8 +64,8 @@ Step 3: Which pairs matter most?
 Since $\sigma'=\sigma(1-\sigma)$, we have $(-\log\sigma(z))'=-\sigma(-z)$. The dataset and reference are fixed. With $g_y=\nabla_\theta\log\pi_\theta(y\mid x)$,
 
 $$
-\nabla_\theta\mathcal L_{\mathrm{DPO}}
-=-\beta\mathbb E[\sigma(-\Delta_\theta)(g_{y_w}-g_{y_l})].
+\nabla_\theta\mathcal{L}_ {\mathrm{DPO}}
+=-\beta\mathbb{E}[\sigma(-\Delta_\theta)(g_{y_w}-g_{y_l})].
 $$
 
 Pairs ranked worse than the reference receive weight above one half; large positive margins get almost none. The example’s weight falls from 0.5 to 0.25. Winner-only SFT has neither the rejected gradient nor this measure of pair difficulty.

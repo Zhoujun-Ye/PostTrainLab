@@ -1,6 +1,6 @@
 [简体中文](../../zh/part2-post-training/ch12_cispo.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# Chapter 12: CISPO: Clip the Weight, Keep the Gradient
+# Chapter 12 · CISPO: Clip the Weight, Keep the Gradient
 
 ## 1. Overview & Core Question
 
@@ -29,17 +29,17 @@ r=e^{\ell-\ell_{\mathrm{old}}},\qquad w=\min(b,\max(a,r)),\qquad
 J_{\mathrm{PPO}}=\min(rA,wA).
 $$
 
-PPO uses $\nabla_\theta r=r\nabla_\theta\ell$ on its live branch. CISPO uses the objective below instead. The mask $m$ selects actions; $\operatorname{sg}$ returns its input unchanged but has zero backward derivative.
+PPO uses $\nabla_\theta r=r\nabla_\theta\ell$ on its live branch. CISPO uses the objective below instead. The mask $m$ selects actions; $\mathrm{sg}$ returns its input unchanged but has zero backward derivative.
 
 $$
-J_{\mathrm{CISPO}}=\mathbb E\left[
-\frac{\sum_{i,t}m_{it}\operatorname{sg}(w_{it})A_i\ell_{it}}
+J_{\mathrm{CISPO}}=\mathbb{E}\left[
+\frac{\sum_{i,t}m_{it}\mathrm{sg}(w_{it})A_i\ell_{it}}
 {\sum_{i,t}m_{it}}\right].
 $$
 
 $$
 \nabla_\theta J_{it}
-=A_i\ell_{it}\underbrace{\nabla_\theta\operatorname{sg}(w_{it})}_{0}
+=A_i\ell_{it}\underbrace{\nabla_\theta\mathrm{sg}(w_{it})}_ {0}
 +w_{it}A_i\nabla_\theta\ell_{it}.
 $$
 

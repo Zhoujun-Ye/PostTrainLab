@@ -27,7 +27,7 @@ fail        0.2     0    -0.8       0             0.16
 从 1 开始编号，令 $s_t=(x,y_{<t})$。先假设奖励函数本身不显含策略参数，回答长度有上限，$0<\gamma\le1$。我们要最大化
 
 $$
-J(\theta)=\mathbb{E}_{x\sim\mathcal D,\ y\sim\pi_\theta(\cdot\mid x)}[R(x,y)],
+J(\theta)=\mathbb{E}_ {x\sim\mathcal{D},\ y\sim\pi_\theta(\cdot\mid x)}[R(x,y)],
 \qquad R(x,y)=\sum_{k=1}^T\gamma^{k-1}r_k.
 $$
 
@@ -44,7 +44,7 @@ $$
 固定前缀后，概率之和恒为 1，所以 score 的条件均值为零：
 
 $$
-\mathbb{E}[g_t\mid s_t]=\sum_{v\in\mathcal V}\pi_\theta(v\mid s_t)
+\mathbb{E}[g_t\mid s_t]=\sum_{v\in\mathcal{V}}\pi_\theta(v\mid s_t)
 \nabla_\theta\log\pi_\theta(v\mid s_t)
 =\nabla_\theta\sum_v\pi_\theta(v\mid s_t)=0.
 $$
@@ -62,11 +62,11 @@ $$
 
 只看前缀的数满足 $\mathbb{E}[g_t b(s_t)\mid s_t]=b(s_t)\mathbb{E}[g_t\mid s_t]=0$。再对前缀求平均仍为零。因此把 $G_t$ 换成 $G_t-b(s_t)$ 不改变期望梯度。取 $b=V^\pi$ 时，给定 $(s_t,y_t)$ 后，新权重的条件均值恰好是 $Q^\pi(s_t,y_t)-V^\pi(s_t)=A^\pi(s_t,y_t)$。
 
-要实现梯度上升 $\theta\gets\theta+\alpha\hat g$，可以固定当前策略采出的样本，最小化下面的代理损失。停止梯度 $\operatorname{sg}$ 保留数值但截断求导路径。令 $b=0$ 就是基础版 REINFORCE。
+要实现梯度上升 $\theta\gets\theta+\alpha\hat{g}$，可以固定当前策略采出的样本，最小化下面的代理损失。停止梯度 $\mathrm{sg}$ 保留数值但截断求导路径。令 $b=0$ 就是基础版 REINFORCE。
 
 $$
-L=-\frac1B\sum_{i=1}^B\sum_{t=1}^{T_i}\gamma^{t-1}
-\operatorname{sg}[G_{i,t}-b(s_{i,t})]\log\pi_\theta(y_{i,t}\mid s_{i,t}).
+L=-\frac{1}{B}\sum_{i=1}^B\sum_{t=1}^{T_i}\gamma^{t-1}
+\mathrm{sg}[G_{i,t}-b(s_{i,t})]\log\pi_\theta(y_{i,t}\mid s_{i,t}).
 $$
 
 ```text
@@ -86,7 +86,7 @@ repeat:
 
 ### 4. 哪个基线最能降低方差
 
-固定一个状态和一步决策，记 $h=g(G-b)$，$w=\|g\|_2^2$。各参数方向的方差之和，即条件协方差矩阵的迹，为 $\mathbb{E}[\|h\|_2^2\mid s]-\|\mathbb{E}[h\mid s]\|_2^2$。第二项与 $b$ 无关，只需对第一项求导：
+固定一个状态和一步决策，记 $h=g(G-b)$，$w=\Vert g\Vert_2^2$。各参数方向的方差之和，即条件协方差矩阵的迹，为 $\mathbb{E}[\Vert h\Vert_2^2\mid s]-\Vert\mathbb{E}[h\mid s]\Vert_2^2$。第二项与 $b$ 无关，只需对第一项求导：
 
 $$
 \frac{d}{db}\mathbb{E}[w(G-b)^2\mid s]
@@ -96,22 +96,22 @@ $$
 二阶导数为 $2\mathbb{E}[w\mid s]$。当它为正时，唯一最优解及其与价值基线的差为
 
 $$
-b^*(s)=\frac{\mathbb{E}[wG\mid s]}{\mathbb{E}[w\mid s]},\qquad
-b^*(s)-V^\pi(s)=\frac{\operatorname{Cov}(w,G\mid s)}{\mathbb{E}[w\mid s]}.
+b^{\star}(s)=\frac{\mathbb{E}[wG\mid s]}{\mathbb{E}[w\mid s]},\qquad
+b^{\star}(s)-V^\pi(s)=\frac{\mathrm{Cov}(w,G\mid s)}{\mathbb{E}[w\mid s]}.
 $$
 
 开头例子里，比值是 $0.032/0.16=0.2$。失败样本的梯度大，给它配错权重的代价也更高。逐样本计算大模型梯度范数很贵，因此常用学习得到的前缀价值做基线，但它不一定是方差最小的选择。
 
 ### 5. 同一道题的多份答案如何互相参照
 
-同一个提示词独立抽 $B\ge2$ 份回答。固定其余回答，它们的留一均值（LOO）$\bar R_{-i}$ 在给定提示词后与第 $i$ 份回答独立，因此可以用零均值证明。若把自己也算进来，便有
+同一个提示词独立抽 $B\ge2$ 份回答。固定其余回答，它们的留一均值（LOO）$\bar{R}_{-i}$ 在给定提示词后与第 $i$ 份回答独立，因此可以用零均值证明。若把自己也算进来，便有
 
 $$
-R_i-\bar R=R_i-\frac{R_i+(B-1)\bar R_{-i}}B
-=\frac{B-1}{B}(R_i-\bar R_{-i}).
+R_i-\bar{R}=R_i-\frac{R_i+(B-1)\bar{R}_ {-i}}{B}
+=\frac{B-1}{B}(R_i-\bar{R}_{-i}).
 $$
 
-期望序列梯度也按同一比例缩小。两份奖励为 1 和 0，包含自身时权重为 $\pm0.5$，留一则是 $\pm1$。另一个便宜的做法是标量 EMA：先用旧基线算权重，**再**更新 $b\gets\beta b+(1-\beta)\bar R$，$\beta$ 常取 0.9 到 0.999。代价是无法区分题目难度和前缀位置。
+期望序列梯度也按同一比例缩小。两份奖励为 1 和 0，包含自身时权重为 $\pm0.5$，留一则是 $\pm1$。另一个便宜的做法是标量 EMA：先用旧基线算权重，**再**更新 $b\gets\beta b+(1-\beta)\bar{R}$，$\beta$ 常取 0.9 到 0.999。代价是无法区分题目难度和前缀位置。
 
 ## 常见陷阱与工程洞察
 
@@ -120,7 +120,7 @@ $$
 
 $$
 \Delta\log\pi_\theta(y_i\mid x_i)\approx
-\eta w_i\|g_i\|_2^2+\eta\sum_{j\ne i}w_j g_i^\top g_j.
+\eta w_i\Vert g_i\Vert_2^2+\eta\sum_{j\ne i}w_j g_i^\top g_j.
 $$
 
 > [!WARNING]

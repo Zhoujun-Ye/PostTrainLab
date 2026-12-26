@@ -1,6 +1,6 @@
 [简体中文](../../zh/part3-agentic-rl/ch25_agentic_replay_hybrid.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# 25 · Replaying Rare Successes: Online Credit and Imitation
+# Chapter 25 · Replaying Rare Successes: Online Credit and Imitation
 
 ## Overview & Core Question
 
@@ -31,7 +31,7 @@ If instead we replace the fourth failure by a guaranteed win, the mean becomes 0
 Start with an **unfiltered** trajectory $\tau$ from behavior policy $\pi_\beta$ on task $x$. Assume coverage of the target distribution and identical initial conditions and environment kernels. Each turn contributes one action probability and one observation probability:
 
 $$
-P_\pi(\tau\mid x)=\prod_{k=1}^T\pi(a_k\mid h_k)P_{\mathcal E}(o_k\mid h_k,a_k).
+P_\pi(\tau\mid x)=\prod_{k=1}^T\pi(a_k\mid h_k)P_{\mathcal{E}}(o_k\mid h_k,a_k).
 $$
 
 Take the ratio on the same recorded history. Observation factors cancel; expand each action autoregressively into tokens $z_t$, with $m_t=1$ only for policy actions:
@@ -42,14 +42,14 @@ w(\tau)=\frac{P_\theta(\tau\mid x)}{P_{\pi_\beta}(\tau\mid x)}
 =\prod_{t:m_t=1}\frac{\pi_\theta(z_t\mid z_{<t})}{\pi_\beta(z_t\mid z_{<t})}.
 $$
 
-Tool outputs remain in $z_{<t}$ even though their probabilities are absent from the product. For a trajectory statistic $f$, multiplying by $w$ converts $\mathbb E_{P_{\pi_\beta}}[wf]$ to $\mathbb E_{P_\theta}[f]$. But even a ratio of 1.01 repeated 1,000 times gives about 20,959. Adding log ratios helps numerical stability, not statistical variance.
+Tool outputs remain in $z_{<t}$ even though their probabilities are absent from the product. For a trajectory statistic $f$, multiplying by $w$ converts $\mathbb{E}_ {P_{\pi_\beta}}[wf]$ to $\mathbb{E}_ {P_\theta}[f]$. But even a ratio of 1.01 repeated 1,000 times gives about 20,959. Adding log ratios helps numerical stability, not statistical variance.
 
 ### Selection bias: which trajectories survived?
 
 Let $p_\beta(x)>0$ be the behavior policy's pass probability. A buffer keeping only wins samples from
 
 $$
-q_+(\tau\mid x)=\frac{P_{\pi_\beta}(\tau\mid x)\mathbf{1}\{R(\tau)=1\}}{p_\beta(x)}.
+q_+(\tau\mid x)=\frac{P_{\pi_\beta}(\tau\mid x)\mathbf{1}\lbrace R(\tau)=1\rbrace}{p_\beta(x)}.
 $$
 
 Multiplying this by $w$ leaves the indicator and normalization in place. Even when the policies coincide and $w=1$, no failure can appear. A success-only buffer cannot reconstruct the full rollout distribution by ordinary policy ratios.
@@ -57,13 +57,13 @@ Multiplying this by $w$ leaves the indicator and normalization in place. Even wh
 For a fixed group size $G$, take one guaranteed success and $G-1$ fresh independent draws with pass probability $p=p_{\theta_{\mathrm{old}}}(x)$. Linearity gives
 
 $$
-\bar R_{\mathrm{mix}}=\frac{1+\sum_{i=1}^{G-1}R_i}{G},
-\qquad \mathbb E[\bar R_{\mathrm{mix}}]=\frac{1+(G-1)p}{G}
+\bar{R}_ {\mathrm{mix}}=\frac{1+\sum_{i=1}^{G-1}R_i}{G},
+\qquad \mathbb{E}[\bar{R}_{\mathrm{mix}}]=\frac{1+(G-1)p}{G}
 =p+\frac{1-p}{G}.
 $$
 
 $$
-\mathbb E[R_i-\bar R_{\mathrm{mix}}]=-\frac{1-p}{G}
+\mathbb{E}[R_i-\bar{R}_{\mathrm{mix}}]=-\frac{1-p}{G}
 \quad (i\text{ online}).
 $$
 
@@ -71,20 +71,20 @@ With $G=8,p=0.05$, the expected baseline jumps to 0.16875. The shift is largest 
 
 ### Off-Policy Hybrid: combine losses, not groups
 
-Minimize $\mathcal L_{\mathrm{RL}}=-J_{\mathrm{RL}}$ on fresh data. For each verified replay with $N^+=\sum_t m_t>0$, average negative log-likelihood (NLL) over its actions first, then average over trajectories in the fixed buffer $\mathcal B_+$:
+Minimize $\mathcal{L}_ {\mathrm{RL}}=-J_{\mathrm{RL}}$ on fresh data. For each verified replay with $N^+=\sum_t m_t>0$, average negative log-likelihood (NLL) over its actions first, then average over trajectories in the fixed buffer $\mathcal{B}_+$:
 
 $$
-\mathcal L_{\mathrm{hybrid}}=\mathcal L_{\mathrm{RL}}
--\lambda_{\mathrm{NLL}}\mathbb E_{\tau^+\sim\mathcal B_+}
-\left[\frac1{N^+}\sum_t m_t\log\pi_\theta(z_t\mid z_{<t})\right].
+\mathcal{L}_ {\mathrm{hybrid}}=\mathcal{L}_ {\mathrm{RL}}
+-\lambda_{\mathrm{NLL}}\mathbb{E}_ {\tau^+\sim\mathcal{B}_ +}
+\left[\frac{1}{N^+}\sum_t m_t\log\pi_\theta(z_t\mid z_{<t})\right].
 $$
 
 The buffer is fixed during differentiation. There is no derivative of its sampling probabilities, but the current policy's log probabilities **must** retain gradients:
 
 $$
-\nabla_\theta\mathcal L_{\mathrm{hybrid}}=\nabla_\theta\mathcal L_{\mathrm{RL}}
--\lambda_{\mathrm{NLL}}\mathbb E_{\tau^+\sim\mathcal B_+}
-\left[\frac1{N^+}\sum_t m_t\nabla_\theta\log\pi_\theta(z_t\mid z_{<t})\right].
+\nabla_\theta\mathcal{L}_ {\mathrm{hybrid}}=\nabla_\theta\mathcal{L}_ {\mathrm{RL}}
+-\lambda_{\mathrm{NLL}}\mathbb{E}_ {\tau^+\sim\mathcal{B}_ +}
+\left[\frac{1}{N^+}\sum_t m_t\nabla_\theta\log\pi_\theta(z_t\mid z_{<t})\right].
 $$
 
 For $\lambda_{\mathrm{NLL}}>0$, descent raises likelihood on demonstrated actions, in the forward-KL direction from demonstrations to policy. That may make fresh wins frequent enough for online comparisons to resume. This is an intentional auxiliary objective, not an unbiased reconstruction of online RL.

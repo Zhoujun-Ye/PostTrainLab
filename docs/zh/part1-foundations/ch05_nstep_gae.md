@@ -37,7 +37,7 @@ A[1] =  0.3 + 0.5 * 0.1 = 0.35
 
 $$
 G_t^{(n)}=\sum_{k=0}^{n-1}\gamma^k r_{t+k}+\gamma^n V_{t+n},
-\qquad \hat A_t^{(n)}=G_t^{(n)}-V_t.
+\qquad \hat{A}_t^{(n)}=G_t^{(n)}-V_t.
 $$
 
 设 $\delta_t^V=r_t+\gamma V_{t+1}-V_t$。先展开两步，第一项里的正 $\gamma V_{t+1}$ 会和第二项里的负项抵消：
@@ -63,7 +63,7 @@ $$
 取 $0\le\lambda<1$，令 $w_n=(1-\lambda)\lambda^{n-1}$。这组几何权重之和为 1。把上面的望远镜恒等式代入 GAE 的定义：
 
 $$
-\hat A_t^{\mathrm{GAE}}=\sum_{n=1}^\infty w_n\hat A_t^{(n)}
+\hat{A}_ {t}^{\mathrm{GAE}}=\sum_{n=1}^\infty w_n\hat{A}_ {t}^{(n)}
 =\sum_{n=1}^\infty w_n\sum_{\ell=0}^{n-1}\gamma^\ell\delta_{t+\ell}^V.
 $$
 
@@ -77,14 +77,14 @@ $$
 奖励与价值有界时，残差绝对值有上界 $C$。若 $\gamma\lambda<1$，所有贡献的绝对值之和不超过 $C/(1-\gamma\lambda)$，因此可以交换求和次序。完整有限回合的残差到 $T$ 就结束。于是
 
 $$
-\hat A_t^{\mathrm{GAE}}=\sum_{\ell=0}^\infty(\gamma\lambda)^\ell\delta_{t+\ell}^V.
+\hat{A}_ {t}^{\mathrm{GAE}}=\sum_{\ell=0}^\infty(\gamma\lambda)^\ell\delta_{t+\ell}^V.
 $$
 
 提出滞后为零的项，把剩余部分平移一位，就得到完整回答上的倒序递推：
 
 $$
-\hat A_t=\delta_t^V+\gamma\lambda\hat A_{t+1},
-\qquad \hat A_{T+1}=0.
+\hat{A}_ {t}=\delta_t^V+\gamma\lambda\hat{A}_ {t+1},
+\qquad \hat{A}_{T+1}=0.
 $$
 
 $\lambda=0$ 只保留当步 TD 误差。$\lambda=1$ 要取极限或直接用有限递推，不能硬代进几何权重公式。完整回合上，逐项抵消后得到 MC 优势。
@@ -94,29 +94,29 @@ $\lambda=0$ 只保留当步 TD 误差。$\lambda=1$ 要取极限或直接用有�
 固定 $(S_t,A_t)=(s,a)$，记 $e(s)=V_\phi(s)-V^\pi(s)$。将真实回报展开 $n$ 步。根据马尔可夫性，给定 $S_{t+n}$ 后，余下回报的均值就是 $V^\pi(S_{t+n})$。因此
 
 $$
-Q^\pi(s,a)=\mathbb E_\pi\left[
+Q^\pi(s,a)=\mathbb{E}_ {\pi}\left[
 \sum_{k=0}^{n-1}\gamma^k r_{t+k}+\gamma^n V^\pi(S_{t+n})\mid s,a\right].
 $$
 
 把首尾的精确价值都换成 $V^\pi+e$，只多出两项误差。记条件优势偏差为 $B_n$：
 
 $$
-B_n=\mathbb E_\pi[\hat A_t^{(n)}\mid s,a]-A^\pi(s,a)
-=\gamma^n\mathbb E_\pi[e(S_{t+n})\mid s,a]-e(s).
+B_n=\mathbb{E}_ {\pi}[\hat{A}_ {t}^{(n)}\mid s,a]-A^\pi(s,a)
+=\gamma^n\mathbb{E}_ {\pi}[e(S_{t+n})\mid s,a]-e(s).
 $$
 
 再对步长取加权平均。起点误差每个步长都有，因此总权重仍为 1：
 
 $$
 B_{\mathrm{GAE}}=(1-\lambda)\sum_{n=1}^\infty
-\lambda^{n-1}\gamma^n\mathbb E_\pi[e(S_{t+n})\mid s,a]-e(s).
+\lambda^{n-1}\gamma^n\mathbb{E}_ {\pi}[e(S_{t+n})\mid s,a]-e(s).
 $$
 
-现在乘上 $g_t=\nabla_\theta\log\pi_\theta(A_t\mid S_t)$ 再求平均。由第 03 章可知 $\mathbb E[g_t e(S_t)]=0$。对单步 score 项，先不计时间位置的外层折扣，剩余梯度偏差为
+现在乘上 $g_t=\nabla_\theta\log\pi_\theta(A_t\mid S_t)$ 再求平均。由第 03 章可知 $\mathbb{E}[g_t e(S_t)]=0$。对单步 score 项，先不计时间位置的外层折扣，剩余梯度偏差为
 
 $$
-\mathbb E_\pi[g_t(\hat A_t-A^\pi(S_t,A_t))]
-=\mathbb E_\pi\left[g_t(1-\lambda)\sum_{n=1}^\infty
+\mathbb{E}_ {\pi}[g_t(\hat{A}_ {t}-A^\pi(S_t,A_t))]
+=\mathbb{E}_ {\pi}\left[g_t(1-\lambda)\sum_{n=1}^\infty
 \lambda^{n-1}\gamma^n e(S_{t+n})\right].
 $$
 
@@ -127,17 +127,17 @@ $$
 每个步长都减去了同一个 $V_t$。权重之和为 1，因此把它加回**未经缩放**的优势，恰好得到加权回报：
 
 $$
-Y_t=\hat A_t+V_t=\sum_{n=1}^\infty w_n G_t^{(n)}=G_t^\lambda.
+Y_t=\hat{A}_ {t}+V_t=\sum_{n=1}^\infty w_n G_t^{(n)}=G_t^\lambda.
 $$
 
-代入优势递推，消去 $-V_t+V_t$，再把 $\hat A_{t+1}$ 换成 $Y_{t+1}-V_{t+1}$：
+代入优势递推，消去 $-V_t+V_t$，再把 $\hat{A}_ {t+1}$ 换成 $Y_{t+1}-V_{t+1}$：
 
 $$
 Y_t=r_t+\gamma V_{t+1}+\gamma\lambda(Y_{t+1}-V_{t+1})
 =r_t+\gamma[(1-\lambda)V_{t+1}+\lambda Y_{t+1}].
 $$
 
-Critic 在下一步预测与下一步目标之间加权，再拟合 $L_V=\tfrac12(V_\phi(S_t)-\operatorname{sg}[Y_t])^2$。只要 $\gamma\lambda>0$，终局反馈就能在一次倒扫中传到第一个 token，不必等每一层都单独更新一次 Critic。
+Critic 在下一步预测与下一步目标之间加权，再拟合 $L_V=\frac{1}{2}(V_\phi(S_t)-\mathrm{sg}[Y_t])^2$。只要 $\gamma\lambda>0$，终局反馈就能在一次倒扫中传到第一个 token，不必等每一层都单独更新一次 Critic。
 
 ### 5. 在采样窗口内倒扫
 

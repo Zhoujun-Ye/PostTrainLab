@@ -17,7 +17,7 @@
 | $A^\pi(s,a)=Q^\pi(s,a)-V^\pi(s)$ | 相对于状态基线的优势 |
 | $r_t(\theta)$ | PPO 中当前策略与旧策略对同一动作的概率比 |
 | $D_{\mathrm{KL}}(p \parallel q)$ | 从 p 到 q 的 KL 散度，期望按 p 计算 |
-| $\operatorname{sg}[x]$ | 保留数值，阻断梯度，对应 PyTorch 的 `x.detach()` |
+| $\mathrm{sg}[x]$ | 保留数值，阻断梯度，对应 PyTorch 的 `x.detach()` |
 
 ## 推荐学习路线
 

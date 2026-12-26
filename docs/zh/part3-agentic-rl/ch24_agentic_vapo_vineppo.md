@@ -27,25 +27,25 @@ flowchart LR
 
 $$
 \delta_k=r_k+\gamma V_{k+1}-V_k,\qquad
-\hat A_k(\lambda)=\sum_{\ell=0}^{T-k}(\gamma\lambda)^\ell\delta_{k+\ell}
-=\delta_k+\gamma\lambda\hat A_{k+1}(\lambda).
+\hat{A}_ {k}(\lambda)=\sum_{\ell=0}^{T-k}(\gamma\lambda)^\ell\delta_{k+\ell}
+=\delta_k+\gamma\lambda\hat{A}_{k+1}(\lambda).
 $$
 
 $\lambda=0$ 时只向前看一步来做 bootstrap。方差通常较低，但若 critic 总在某个动作后高估价值，就会误导 actor。取 $\lambda=1$，记 $G_k=\sum_{\ell=0}^{T-k}\gamma^\ell r_{k+\ell}$，把正号价值项的下标往后移一位：
 
 $$
-\hat A_k(1)=G_k+\sum_{m=1}^{T-k+1}\gamma^m V_{k+m}
+\hat{A}_ {k}(1)=G_k+\sum_{m=1}^{T-k+1}\gamma^m V_{k+m}
 -\sum_{m=0}^{T-k}\gamma^m V_{k+m}
 =G_k+\gamma^{T-k+1}V_{T+1}-V_k.
 $$
 
-中间预测恰好逐项抵消。真正终止时只剩 $G_k-V_k$（上例诊断轮为 0.8）。即使基线不准，只要它**固定且不依赖当前动作**，由于 $\mathbb E[\nabla_\theta\log\pi_\theta(a\mid h)\mid h]=0$，它对同策略对数梯度的期望贡献仍为零。无偏说的是梯度，不代表价值预测准确，长轨迹的 Monte Carlo 噪声也还在。
+中间预测恰好逐项抵消。真正终止时只剩 $G_k-V_k$（上例诊断轮为 0.8）。即使基线不准，只要它**固定且不依赖当前动作**，由于 $\mathbb{E}[\nabla_\theta\log\pi_\theta(a\mid h)\mid h]=0$，它对同策略对数梯度的期望贡献仍为零。无偏说的是梯度，不代表价值预测准确，长轨迹的 Monte Carlo 噪声也还在。
 
 训练数据的一行未必是一局。用 $b_k$ 控制能否借用下一状态的价值，用 $c_k$ 控制能否把下一条残差传回来。下一状态要取重置前实际看到的观测：
 
 $$
-\hat A_k=r_k+\gamma b_k V_k^{\mathrm{next}}-V_k+\gamma\lambda c_k\hat A_{k+1},
-\qquad Y_k=V_k+\hat A_k.
+\hat{A}_ {k}=r_k+\gamma b_k V_k^{\mathrm{next}}-V_k+\gamma\lambda c_k\hat{A}_{k+1},
+\qquad Y_k=V_k+\hat{A}_k.
 $$
 
 | 边界 | $b_k$ | $c_k$ | 原因 |
@@ -61,8 +61,8 @@ $$
 
 $$
 \lambda_{\mathrm{critic}}=1,\quad
-\mathcal L_{\mathrm{critic}}(\phi)=\frac12\mathbb E\left[\sum_{k=1}^T(V_\phi(h_k)-G_k)^2\right],
-\qquad \hat A_k^{\mathrm{actor}}=\hat A_k(\lambda_{\mathrm{actor}}).
+\mathcal{L}_ {\mathrm{critic}}(\phi)=\frac{1}{2}\mathbb{E}\left[\sum_{k=1}^T(V_\phi(h_k)-G_k)^2\right],
+\qquad \hat{A}_ {k}^{\mathrm{actor}}=\hat{A}_ {k}(\lambda_{\mathrm{actor}}).
 $$
 
 完整轨迹中，终局奖励传到 critic 目标时只有 $\gamma$ 折扣，不再受 $\lambda$ 额外衰减。actor 则可随长度调整 $\lambda_{\mathrm{actor}}<1$，缩短递推以控制方差。上例第一轮的 critic 目标是 1，不是 $0.2+0.475$。把 0.475 只广播给第一轮的动作 token，不给工具返回的日志。
@@ -72,13 +72,13 @@ $$
 恢复边界状态 $s$，用同一旧策略 $\pi$ 和相同预算独立续跑 $K$ 次。取**全部**回报的均值，不挑最好的一条。由期望的线性性和条件协方差为零可得
 
 $$
-\hat V(s)=\frac1K\sum_{j=1}^K G^{(j)},\qquad
-\mathbb E[\hat V(s)\mid s]=\frac1K\sum_j V^\pi(s)=V^\pi(s).
+\hat{V}(s)=\frac{1}{K}\sum_{j=1}^K G^{(j)},\qquad
+\mathbb{E}[\hat{V}(s)\mid s]=\frac{1}{K}\sum_j V^\pi(s)=V^\pi(s).
 $$
 
 $$
-\operatorname{Var}(\hat V\mid s)
-=\frac{K\sigma_s^2+\sum_{i\ne j}\operatorname{Cov}(G^{(i)},G^{(j)}\mid s)}{K^2}
+\mathrm{Var}(\hat{V}\mid s)
+=\frac{K\sigma_s^2+\sum_{i\ne j}\mathrm{Cov}(G^{(i)},G^{(j)}\mid s)}{K^2}
 =\frac{\sigma_s^2}{K}.
 $$
 
@@ -87,8 +87,8 @@ $$
 起点基线用独立于待评价动作的新分支估计。先给定下一状态求期望，就能把下一状态的样本均值换成真实价值：
 
 $$
-\mathbb E[r+\gamma\hat V(s')-\hat V(s)\mid s,a]
-=\mathbb E[r+\gamma V^\pi(s')\mid s,a]-V^\pi(s)
+\mathbb{E}[r+\gamma\hat{V}(s')-\hat{V}(s)\mid s,a]
+=\mathbb{E}[r+\gamma V^\pi(s')\mid s,a]-V^\pi(s)
 =Q^\pi(s,a)-V^\pi(s).
 $$
 
@@ -97,7 +97,7 @@ $$
 ### 过程奖励：改变计分规则
 
 $$
-\tilde r_k=r_k+\alpha_{\mathrm{PRM}}r_k^{\mathrm{proc}}(h_k,a_k,o_k).
+\tilde{r}_ {k}=r_k+\alpha_{\mathrm{PRM}}r_k^{\mathrm{proc}}(h_k,a_k,o_k).
 $$
 
 它同时改变回报和 TD 目标。若终点势能为零，势函数差 $\gamma\Phi(h_{k+1})-\Phi(h_k)$ 折扣求和后只留下固定的起点偏移。每调用一次测试就发奖金却不会抵消：不折扣时，六次重复调用各得 0.2，就能超过一次无奖金修复的 1 分。PRIME 从结果标签学习隐式过程信号，但学出的代理分数并不保证具有这种抵消性质。

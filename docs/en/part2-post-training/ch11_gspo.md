@@ -38,16 +38,16 @@ $$
 If every step has ratio 1.01, the product exceeds twenty thousand after 1,000 steps. Log space avoids intermediate product overflow but does not change that weight. GSPO takes the $L_i$-th root:
 
 $$
-u_i=\frac1{L_i}\sum_{t=1}^{L_i}
+u_i=\frac{1}{L_i}\sum_{t=1}^{L_i}
 [\log\pi_\theta(y_{i,t}\mid h_{i,t})-\log b(y_{i,t}\mid h_{i,t})],
 \qquad s_i=e^{u_i}=\left(\prod_t r_{i,t}\right)^{1/L_i}.
 $$
 
-Now the answer is 1.01. This geometric mean is a surrogate, no longer an exact change of sequence measure. Keep the group-standardized advantage $\hat A_i=(R_i-\bar R)/(\hat\sigma+\delta)$ and compare once per answer:
+Now the answer is 1.01. This geometric mean is a surrogate, no longer an exact change of sequence measure. Keep the group-standardized advantage $\hat{A}_i=(R_i-\bar{R})/(\hat{\sigma}+\delta)$ and compare once per answer:
 
 $$
-J_{\mathrm{GSPO}}=\mathbb E\left[\frac1G\sum_i
-\min(s_i\hat A_i,\operatorname{clip}(s_i,1-\epsilon_l,1+\epsilon_h)\hat A_i)\right].
+J_{\mathrm{GSPO}}=\mathbb{E}\left[\frac{1}{G}\sum_i
+\min(s_i\hat{A}_i,\mathrm{clip}(s_i,1-\epsilon_l,1+\epsilon_h)\hat{A}_i)\right].
 $$
 
 A shared gate, not a shared direction
@@ -55,9 +55,9 @@ A shared gate, not a shared direction
 Write $g_{i,t}=\nabla_\theta\log\pi_\theta(y_{i,t}\mid h_{i,t})$. The old policy is frozen, so $\nabla_\theta u_i=\sum_t g_{i,t}/L_i$. The exponential chain rule gives $\nabla_\theta s_i=s_i\nabla_\theta u_i$. With $I$ indicating the active branch, away from kinks and without KL, the contributions before group averaging are
 
 $$
-\nabla_\theta J_i^{\mathrm{GRPO}}=\frac{\hat A_i}{L_i}\sum_t I_{i,t}r_{i,t}g_{i,t},
+\nabla_\theta J_i^{\mathrm{GRPO}}=\frac{\hat{A}_ {i}}{L_i}\sum_t I_{i,t}r_{i,t}g_{i,t},
 \qquad
-\nabla_\theta J_i^{\mathrm{GSPO}}=I_i\frac{s_i\hat A_i}{L_i}\sum_t g_{i,t}.
+\nabla_\theta J_i^{\mathrm{GSPO}}=I_i\frac{s_i\hat{A}_ {i}}{L_i}\sum_t g_{i,t}.
 $$
 
 The gate $I_i$ is zero for positive advantage above $1+\epsilon_h$ or negative advantage below $1-\epsilon_l$. At collection all ratios equal one and the expressions coincide. Reuse reveals the difference: GSPO shares one coefficient across valid positions, but their score vectors still differ.
@@ -78,16 +78,16 @@ TIS: Who generated the data before optimization?
 At one checkpoint, quantization, parallelism, batching and numerical kernels can make inference distribution $a=\pi_{\mathrm{infer}}$ differ from the old training-side distribution $b=\pi_{\mathrm{train}}$. Factor a token ratio:
 
 $$
-\frac{\pi_\theta}{a}=\underbrace{\frac{\pi_\theta}{b}}_{\mathrm{update}}
+\frac{\pi_\theta}{a}=\underbrace{\frac{\pi_\theta}{b}}_ {\mathrm{update}}
 \underbrace{\frac{b}{a}}_{\mathrm{engine}}.
 $$
 
-The total ratio on the left can differ from one before training starts. At fixed prefix, if $a$ covers the support of $b$, then $\rho(v)=b(v)/a(v)$ yields $\mathbb E_a[\rho f]=\sum_v b(v)f(v)=\mathbb E_b[f]$. This corrects conditional actions, not missing prefixes.
+The total ratio on the left can differ from one before training starts. At fixed prefix, if $a$ covers the support of $b$, then $\rho(v)=b(v)/a(v)$ yields $\mathbb{E}_a[\rho f]=\sum_v b(v)f(v)=\mathbb{E}_b[f]$. This corrects conditional actions, not missing prefixes.
 
-A tail token with $a(v)=0.001,b(v)=0.02$ gets weight 20. Cap it at $C=5$. For the indicator of that token, expected contribution falls from 0.02 to 0.005. The missing 0.015 is the magnitude of the truncation bias. In general, with $(z)_+=\max(z,0)$, use $\min(\rho,C)=\rho-(\rho-C)_+$:
+A tail token with $a(v)=0.001,b(v)=0.02$ gets weight 20. Cap it at $C=5$. For the indicator of that token, expected contribution falls from 0.02 to 0.005. The missing 0.015 is the magnitude of the truncation bias. In general, with $(z)_ +=\max(z,0)$, use $\min(\rho,C)=\rho-(\rho-C)_+$:
 
 $$
-\mathbb E_a[\min(\rho,C)f]=\mathbb E_b[f]-\mathbb E_a[(\rho-C)_+f].
+\mathbb{E}_ {a}[\min(\rho,C)f]=\mathbb{E}_ {b}[f]-\mathbb{E}_ {a}[(\rho-C)_+f].
 $$
 
 A smaller cap limits tail influence but discards more weight. For signed $f$ the bias need not have a fixed sign. Taking $C$ to infinity restores exact correction and potentially high variance.

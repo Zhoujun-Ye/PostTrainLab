@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch07_ppo.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 07 章　PPO：旧回答还能用几次？
+# 第 07 章 · PPO：旧回答还能用几次？
 
 ## 1. 本章导读与核心问题
 
@@ -10,7 +10,7 @@
 
 某 token 在采样时概率为 0.10，现在为 0.13，比值 $r=1.3$。设容差为 0.2，PPO 比较原始收益和裁剪收益，取较小者。试着先遮住最后一列：
 
-| $r$ | $A$ | $rA$ | $\operatorname{clip}(r,0.8,1.2)A$ | 局部斜率 |
+| $r$ | $A$ | $rA$ | $\mathrm{clip}(r,0.8,1.2)A$ | 局部斜率 |
 |---|---|---|---|---|
 | 1.3 | 2 | 2.6 | 2.4 | 0 |
 | 1.3 | -2 | -2.6 | -2.4 | -2 |
@@ -27,22 +27,22 @@
 
 $$
 r_t=\frac{p(y_t\mid s_t)}{b(y_t\mid s_t)},\qquad
-\mathbb E_p[f]=\mathbb E_b[r_tf],\qquad
+\mathbb{E}_ {p}[f]=\mathbb{E}_ {b}[r_tf],\qquad
 \nabla_\theta r_t=r_t\nabla_\theta\log p(y_t\mid s_t).
 $$
 
 将 $f$ 换成冻结优势，未裁剪目标的梯度就是比值加权的策略梯度估计。起点 $r_t=1$，但仍需要正确的时间权重和无梯度偏差的优势估计。
 
-看一条**新**轨迹。初始分布固定、终值为零时，把旧策略的 TD 残差按折扣求和，中间价值相消，剩下新回报减旧初值。令 $\bar A(s)=\sum_a p(a\mid s)A^b(s,a)$，则
+看一条**新**轨迹。初始分布固定、终值为零时，把旧策略的 TD 残差按折扣求和，中间价值相消，剩下新回报减旧初值。令 $\bar{A}(s)=\sum_a p(a\mid s)A^b(s,a)$，则
 
 $$
-J(p)-J(b)=\mathbb E_p\left[\sum_{t=0}^{T-1}\gamma^t A^b(s_t,a_t)\right],
+J(p)-J(b)=\mathbb{E}_ {p}\left[\sum_{t=0}^{T-1}\gamma^t A^b(s_t,a_t)\right],
 \quad
-L_b=\sum_t\gamma^t\mathbb E_{s\sim d_t^b}[\bar A(s)].
+L_b=\sum_t\gamma^t\mathbb{E}_{s\sim d_t^b}[\bar{A}(s)].
 $$
 
 $$
-J(p)-J(b)-L_b=\sum_t\gamma^t\sum_s(d_t^p(s)-d_t^b(s))\bar A(s).
+J(p)-J(b)-L_b=\sum_t\gamma^t\sum_s(d_t^p(s)-d_t^b(s))\bar{A}(s).
 $$
 
 起点的分布差与平均优势都为零，所以在光滑有限时域、精确优势下，误差局部为二阶。若新策略更常进入自己不擅长的前缀，旧批次就可能过于乐观。未见过的前缀没有比值可裁。
@@ -50,39 +50,39 @@ $$
 ### 单侧裁剪与联合目标
 
 $$
-F(r,A)=\min(rA,\operatorname{clip}(r,1-\epsilon,1+\epsilon)A).
+F(r,A)=\min(rA,\mathrm{clip}(r,1-\epsilon,1+\epsilon)A).
 $$
 
 正优势取 $A\min(r,1+\epsilon)$，负优势因不等号翻转取 $A\max(r,1-\epsilon)$。平台梯度为零，活动段为 $rA\nabla_\theta\log p$，折点广义梯度是两者的凸包。这只是未裁剪样本收益的下界，不是真实回报的下界。
 
-教材的奖励级 KL 版本最大化以下有效 token 均值，$V^*$ 在这里表示冻结回归目标：
+教材的奖励级 KL 版本最大化以下有效 token 均值，$V^{\star}$ 在这里表示冻结回归目标：
 
 $$
-\mathbb E_t[F(r_t,\hat A_t)-c_1(V_\phi(s_t)-V_t^*)^2+c_2\mathcal H(p_t)],
-\qquad V_t^*=V_t^{\mathrm{old}}+A_t^{\mathrm{raw}}.
+\mathbb{E}_ {t}[F(r_t,\hat{A}_ {t})-c_1(V_\phi(s_t)-V_t^{\star})^2+c_2\mathcal{H}(p_t)],
+\qquad V_t^{\star}=V_t^{\mathrm{old}}+A_t^{\mathrm{raw}}.
 $$
 
-练习另做价值裁剪：令 $v_c=v_0+\operatorname{clip}(v-v_0,-\epsilon,\epsilon)$，最小化 $\tfrac12\max((v-V^*)^2,(v_c-V^*)^2)$。收益取小、误差取大，都是保守地看待改进。
+练习另做价值裁剪：令 $v_c=v_0+\mathrm{clip}(v-v_0,-\epsilon,\epsilon)$，最小化 $\frac{1}{2}\max((v-V^{\star})^2,(v_c-V^{\star})^2)$。收益取小、误差取大，都是保守地看待改进。
 
-全词表熵 $\mathcal H(p)=-\sum_v p(v)\log p(v)$ 鼓励探索。记 $g=\nabla_\theta\log p$，由 $\mathbb E_p[g]=\nabla_\theta 1=0$，乘积求导得 $\nabla_\theta\mathcal H=-\operatorname{Cov}_p(\log p,g)$。熵不懂任务，系数过大也会稀释成功轨迹。
+全词表熵 $\mathcal{H}(p)=-\sum_v p(v)\log p(v)$ 鼓励探索。记 $g=\nabla_\theta\log p$，由 $\mathbb{E}_ {p}[g]=\nabla_\theta 1=0$，乘积求导得 $\nabla_\theta\mathcal{H}=-\mathrm{Cov}_p(\log p,g)$。熵不懂任务，系数过大也会稀释成功轨迹。
 
 ### k1/k2/k3 Estimator：值对了，梯度呢？
 
 固定参考 $q=\pi_{\mathrm{ref}}$ 不随批次刷新。固定前缀、共同正支持集下，令 $u=q/p$，$\ell=-\log u$：
 
 $$
-k_1=\ell,\qquad k_2=\tfrac12\ell^2,\qquad k_3=u-1-\log u.
+k_1=\ell,\qquad k_2=\frac{1}{2}\ell^2,\qquad k_3=u-1-\log u.
 $$
 
-$k_1$ 单次可负，$k_2$ 是局部二阶近似。由 $\log u\le u-1$ 和 $\mathbb E_p[u]=1$，$k_3$ 逐点非负，且与 $k_1$ 同为 $D_{\mathrm{KL}}(p\|q)$ 的无偏值估计。但把样本固定后，$\nabla_\theta u=-ug$，于是
+$k_1$ 单次可负，$k_2$ 是局部二阶近似。由 $\log u\le u-1$ 和 $\mathbb{E}_ {p}[u]=1$，$k_3$ 逐点非负，且与 $k_1$ 同为 $D_{\mathrm{KL}}(p \parallel q)$ 的无偏值估计。但把样本固定后，$\nabla_\theta u=-ug$，于是
 
 $$
-\mathbb E_p[\nabla_\theta k_3]=\mathbb E_p[(1-u)g]=-\mathbb E_q[g]
-=\nabla_\theta D_{\mathrm{KL}}(q\|p).
+\mathbb{E}_ {p}[\nabla_\theta k_3]=\mathbb{E}_ {p}[(1-u)g]=-\mathbb{E}_ {q}[g]
+=\nabla_\theta D_{\mathrm{KL}}(q \parallel p).
 $$
 
 $$
-\nabla_\theta D_{\mathrm{KL}}(p\|q)=\mathbb E_p[(\ell+1)g]=\mathbb E_p[\ell g].
+\nabla_\theta D_{\mathrm{KL}}(p \parallel q)=\mathbb{E}_p[(\ell+1)g]=\mathbb{E}_p[\ell g].
 $$
 
 区别在于有没有对采样概率求导。损失级直接加 $\beta k_3$ 得到前一种期望梯度；奖励级在采样时减去 $\beta\log(b/q)$ 再冻结，起点把对数比当作 score 权重。复用旧样本时，若要估计当前动作期望，还需比值校正。

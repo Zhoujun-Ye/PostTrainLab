@@ -47,7 +47,7 @@ $$
 生成文本时，选好 token 就确定了新前缀。若奖励也确定，只需对 token 抽样取平均：
 
 $$
-V^\pi(x,y_{<t})=\mathbb{E}_{y_t\sim\pi(\cdot\mid x,y_{<t})}
+V^\pi(x,y_{<t})=\mathbb{E}_ {y_t\sim\pi(\cdot\mid x,y_{<t})}
 [r_t+\gamma V^\pi(x,y_{\le t})].
 $$
 
@@ -67,7 +67,7 @@ V^\pi=r^\pi+\gamma P^\pi V^\pi
 \quad\Longleftrightarrow\quad (I-\gamma P^\pi)V^\pi=r^\pi.
 $$
 
-为什么 $\gamma<1$ 时可逆？记 $M=\gamma P^\pi$。矩阵元素非负，最大绝对行和 $\|P^\pi\|_\infty=1$，故 $\|M^k\|_\infty\le\gamma^k$。展开乘积，中间各次幂正负抵消：
+为什么 $\gamma<1$ 时可逆？记 $M=\gamma P^\pi$。矩阵元素非负，最大绝对行和 $\Vert P^\pi\Vert_\infty=1$，故 $\Vert M^k\Vert_\infty\le\gamma^k$。展开乘积，中间各次幂正负抵消：
 
 $$
 (I-M)\sum_{k=0}^{N-1}M^k=I-M^N.
@@ -82,34 +82,34 @@ $$
 
 ### 最优性与不动点
 
-在有限折扣 MDP 中，记所有策略能达到的最大价值为 $V^*,Q^*$。任何策略的平均都满足 $V^\pi(s)\le\max_a Q^\pi(s,a)\le\max_a Q^*(s,a)$。反过来，第一步选使 $Q^*$ 最大的动作，往后遵循最优策略，就能达到这个上界。因此 $V^*(s)=\max_a Q^*(s,a)$。代回一步展开式，得到两条最优方程：
+在有限折扣 MDP 中，记所有策略能达到的最大价值为 $V^{\star},Q^{\star}$。任何策略的平均都满足 $V^\pi(s)\le\max_a Q^\pi(s,a)\le\max_a Q^{\star}(s,a)$。反过来，第一步选使 $Q^{\star}$ 最大的动作，往后遵循最优策略，就能达到这个上界。因此 $V^{\star}(s)=\max_a Q^{\star}(s,a)$。代回一步展开式，得到两条最优方程：
 
 $$
-V^*(s)=\max_a\left[r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^*(s')\right].
+V^{\star}(s)=\max_a\left[r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V^{\star}(s')\right].
 $$
 
 $$
-Q^*(s,a)=r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)\max_b Q^*(s',b).
+Q^{\star}(s,a)=r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)\max_b Q^{\star}(s',b).
 $$
 
 注意最大值的位置：下一步可以看见后继状态后再选动作。为方便迭代，定义 $F_V(s,a)=r(s,a)+\gamma\sum_{s'}P(s'\mid s,a)V(s')$。对任意候选价值表，两个 Bellman 算子分别为
 
 $$
 (\mathcal{T}^\pi V)(s)=\sum_a\pi(a\mid s)F_V(s,a),\qquad
-(\mathcal{T}^* V)(s)=\max_a F_V(s,a).
+(\mathcal{T}^{\star} V)(s)=\max_a F_V(s,a).
 $$
 
-**压缩性证明。** 令 $d=\|U-V\|_\infty=\max_s|U(s)-V(s)|$。两表相减时即时奖励抵消，概率加权平均不会放大最大误差，因此逐项有 $|F_U-F_V|\le\gamma d$。再做一次平均仍满足上界。即使最优动作发生切换，取最大也不会放大误差：先写 $f(a)\le\max_b g(b)+\max_b|f(b)-g(b)|$，左边取最大，再交换 $f,g$，即得
+**压缩性证明。** 令 $d=\Vert U-V\Vert_\infty=\max_s|U(s)-V(s)|$。两表相减时即时奖励抵消，概率加权平均不会放大最大误差，因此逐项有 $|F_U-F_V|\le\gamma d$。再做一次平均仍满足上界。即使最优动作发生切换，取最大也不会放大误差：先写 $f(a)\le\max_b g(b)+\max_b|f(b)-g(b)|$，左边取最大，再交换 $f,g$，即得
 
 $$
 |\max_a f(a)-\max_a g(a)|\le\max_a|f(a)-g(a)|.
 $$
 
-于是两个算子都满足 $\|\mathcal{T}U-\mathcal{T}V\|_\infty\le\gamma d$。有限维表格空间完备，当 $\gamma<1$ 时，由 Banach 不动点定理，各自存在唯一解 $W$（即 $V^\pi$ 或 $V^*$）。每轮同步更新都和 $\mathcal{T}W=W$ 比较，反复代入就有：
+于是两个算子都满足 $\Vert\mathcal{T}U-\mathcal{T}V\Vert_\infty\le\gamma d$。有限维表格空间完备，当 $\gamma<1$ 时，由 Banach 不动点定理，各自存在唯一解 $W$（即 $V^\pi$ 或 $V^{\star}$）。每轮同步更新都和 $\mathcal{T}W=W$ 比较，反复代入就有：
 
 $$
-\|V_k-W\|_\infty\le\gamma\|V_{k-1}-W\|_\infty
-\le\gamma^k\|V_0-W\|_\infty.
+\Vert V_k-W\Vert_\infty\le\gamma\Vert V_{k-1}-W\Vert_\infty
+\le\gamma^k\Vert V_0-W\Vert_\infty.
 $$
 
 **价值迭代（Value Iteration）**，采用同步更新，容差为正：

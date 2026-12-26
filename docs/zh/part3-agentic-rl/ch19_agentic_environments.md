@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part3-agentic-rl/ch19_agentic_environments.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 19 章 交互环境与可验证任务
+# 第 19 章 · 交互环境与可验证任务
 
 ## 1. 本章导读与核心问题
 
@@ -32,8 +32,8 @@ flowchart TD
 ### 五项约定
 
 $$
-\mathcal I=(x,s_0^{\mathrm{env}},\mathcal T_{\mathcal E},
-\mathcal O_{\mathcal E},V),\qquad V(s_T^{\mathrm{env}},\tau)\in\{0,1\}.
+\mathcal{I}=(x,s_0^{\mathrm{env}},\mathcal{T}_ {\mathcal{E}},
+\mathcal{O}_{\mathcal{E}},V),\qquad V(s_T^{\mathrm{env}},\tau)\in\lbrace0,1\rbrace.
 $$
 
 指令和快照确定起点。转移核描述什么变了，观测核描述看到了什么。两者未必同步：数据库写入可能成功了，但回复超时。
@@ -45,30 +45,30 @@ $$
 5. 工具应提供题面没有、又能影响最优决策的信息。若查询只回显题面，策略很难学到何时值得排查。
 
 $$
-\mathcal T_{\mathcal E}((s')^{\mathrm{ver}}=s^{\mathrm{ver}}\mid s,a)=1
-\qquad \forall a\in\mathcal A.
+\mathcal{T}_{\mathcal{E}}((s')^{\mathrm{ver}}=s^{\mathrm{ver}}\mid s,a)=1
+\qquad \forall a\in\mathcal{A}.
 $$
 
 ### 评分噪声怎样改变梯度
 
-假设误判率只取决于真实二元结果 $R^*$：成功被判失败的概率为 $\alpha$，失败被判成功的概率为 $\beta$。给定轨迹，可以把两种情况写在一起：
+假设误判率只取决于真实二元结果 $R^{\star}$：成功被判失败的概率为 $\alpha$，失败被判成功的概率为 $\beta$。给定轨迹，可以把两种情况写在一起：
 
 $$
-q=\mathbb E[\tilde R\mid\tau]=(1-\alpha)R^*+\beta(1-R^*)
-=(1-\alpha-\beta)R^*+\beta.
+q=\mathbb{E}[\tilde{R}\mid\tau]=(1-\alpha)R^{\star}+\beta(1-R^{\star})
+=(1-\alpha-\beta)R^{\star}+\beta.
 $$
 
 记 $S=\nabla_\theta\log P_\theta(\tau\mid x)$。因为 $\sum_\tau\nabla_\theta P_\theta(\tau\mid x)=\nabla_\theta 1$，得分向量均值为零。先对评分器的随机性取平均：
 
 $$
-\mathbb E[\tilde R S]=\mathbb E[qS]
-=(1-\alpha-\beta)\nabla_\theta J^*+\beta\mathbb E[S]
-=(1-\alpha-\beta)\nabla_\theta J^*.
+\mathbb{E}[\tilde{R} S]=\mathbb{E}[qS]
+=(1-\alpha-\beta)\nabla_\theta J^{\star}+\beta\mathbb{E}[S]
+=(1-\alpha-\beta)\nabla_\theta J^{\star}.
 $$
 
 $$
-\mathrm{Var}(\tilde R\mid\tau)=q(1-q)
-=\alpha(1-\alpha)R^*+\beta(1-\beta)(1-R^*).
+\mathrm{Var}(\tilde{R}\mid\tau)=q(1-q)
+=\alpha(1-\alpha)R^{\star}+\beta(1-\beta)(1-R^{\star}).
 $$
 
 取 $\alpha=0.2,\beta=0.1$，真实通过率从 0.4 升至 0.6，观测值却只从 0.38 升至 0.52。差距缩到七成，单次评分仍有波动。若 $\alpha+\beta=1$，信号消失；若超过 1，方向反转。

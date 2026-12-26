@@ -1,6 +1,6 @@
 [简体中文](../../zh/part2-post-training/ch16_rewards_verifiers.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# Chapter 16: Reward Design, Reward Hacking and Self-Verification
+# Chapter 16 · Reward Design, Reward Hacking and Self-Verification
 
 ## 1. Overview & Core Question
 
@@ -17,36 +17,36 @@ incorrect           12         48
 proxy = 48/100     truth = 40/100     bias = +0.08
 ```
 
-The false positive rate is 12/60, not 12/48. The latter asks what fraction of accepted answers are wrong. The false negative rate is 4/40. At true accuracy $a$, mean bias is $(1-a)\mathrm{FPR}-a\,\mathrm{FNR}$. The two errors can cancel, so zero bias does not establish reliability.
+The false positive rate is 12/60, not 12/48. The latter asks what fraction of accepted answers are wrong. The false negative rate is 4/40. At true accuracy $a$, mean bias is $(1-a)\mathrm{FPR}-a\thinspace\mathrm{FNR}$. The two errors can cancel, so zero bias does not establish reliability.
 
 ## 3. Core Mathematics & Algorithm
 
 ### Goodhart's Law: How Optimization Amplifies Error
 
-Write $\hat R=R_{\mathrm{true}}+\Delta R$. Under the same prompts and policy, the expected score gap is $\mathbb E[\Delta R]$. But the policy changes. Yesterday's audited mean error need not describe today's samples.
+Write $\hat{R}=R_{\mathrm{true}}+\Delta R$. Under the same prompts and policy, the expected score gap is $\mathbb{E}[\Delta R]$. But the policy changes. Yesterday's audited mean error need not describe today's samples.
 
 Fix a prompt, take $\beta>0$ and optimize on the reference support. Move the reward inside the logarithm:
 
 $$
-J=\mathbb E_\pi[\hat R]-\beta D_{\mathrm{KL}}(\pi\|\pi_{\mathrm{ref}})
-=-\beta\sum_y\pi(y)\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)e^{\hat R(y)/\beta}}.
+J=\mathbb{E}_ {\pi}[\hat{R}]-\beta D_{\mathrm{KL}}(\pi \parallel \pi_{\mathrm{ref}})
+=-\beta\sum_y\pi(y)\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)e^{\hat{R}(y)/\beta}}.
 $$
 
 Normalize the denominator, assuming a finite partition function:
 
 $$
-Z=\sum_y\pi_{\mathrm{ref}}(y)e^{\hat R(y)/\beta},\qquad
-\pi^*_{\hat R}(y)=\pi_{\mathrm{ref}}(y)e^{\hat R(y)/\beta}/Z.
+Z=\sum_y\pi_{\mathrm{ref}}(y)e^{\hat{R}(y)/\beta},\qquad
+\pi^{\star}_ {\hat{R}}(y)=\pi_{\mathrm{ref}}(y)e^{\hat{R}(y)/\beta}/Z.
 $$
 
 $$
-J=\beta\log Z-\beta D_{\mathrm{KL}}(\pi\|\pi^*_{\hat R}).
+J=\beta\log Z-\beta D_{\mathrm{KL}}(\pi \parallel \pi^{\star}_{\hat{R}}).
 $$
 
 KL is nonnegative and vanishes only at equality, giving a unique optimum over admissible distributions. Substitute the error decomposition:
 
 $$
-\pi^*_{\hat R}(y)\propto\pi^*_{R_{\mathrm{true}}}(y)\exp(\Delta R(y)/\beta).
+\pi^{\star}_ {\hat{R}}(y)\propto\pi^{\star}_ {R_{\mathrm{true}}}(y)\exp(\Delta R(y)/\beta).
 $$
 
 For two answers with equal true quality and reference mass, overrate one by 0.4 at $\beta=0.2$ and it becomes $e^2\approx7.39$ times as likely. Weaker regularization amplifies relative overvaluation. Even with strong reference-distribution correlation, proxy scores can climb while true quality stalls or falls.
@@ -56,7 +56,7 @@ For two answers with equal true quality and reference mass, overrate one by 0.4 
 When deterministic checks are unavailable, add a scalar linear head $r_\psi$ to an SFT backbone. For the same prompt define $d=r_\psi(x,y_w)-r_\psi(x,y_l)$. Model the win probability as $\sigma(d)$. The observed preference yields negative log likelihood
 
 $$
-\mathcal L=-\mathbb E\log\sigma(d)=\mathbb E\log(1+e^{-d}).
+\mathcal{L}=-\mathbb{E}\log\sigma(d)=\mathbb{E}\log(1+e^{-d}).
 $$
 
 The per-pair derivative is $\sigma(d)-1$, so misranked pairs get stronger corrections. Add any $c(x)$ to both scores and the gap stays fixed; the optimal policy's numerator and Z both gain $e^{c(x)/\beta}$. Preferences cannot anchor an absolute zero across prompts, and one scalar cannot locate a false claim.

@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part2-post-training/ch08_dpo.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 08 章　DPO：从一对回答学偏好
+# 第 08 章 · DPO：从一对回答学偏好
 
 ## 1. 本章导读与核心问题
 
@@ -26,21 +26,21 @@ policy           .15 / .025 = 6      6 / 2 = 3         3 / (1+3) = .75
 
 $$
 Z(x)=\sum_y q(y)e^{r(x,y)/\beta},\qquad
-\pi^*(y\mid x)=\frac{q(y)e^{r(x,y)/\beta}}{Z(x)}.
+\pi^{\star}(y\mid x)=\frac{q(y)e^{r(x,y)/\beta}}{Z(x)}.
 $$
 
-这自然归一化。为什么它是唯一最优解？把奖励移进对数，再用 $Z(x)\pi^*$ 替换分母：
+这自然归一化。为什么它是唯一最优解？把奖励移进对数，再用 $Z(x)\pi^{\star}$ 替换分母：
 
 $$
-\mathbb E_\pi[r]-\beta D_{\mathrm{KL}}(\pi\|q)
-=-\beta\mathbb E_\pi\log\frac{\pi(y)}{q(y)e^{r(x,y)/\beta}}
-=\beta\log Z(x)-\beta D_{\mathrm{KL}}(\pi\|\pi^*).
+\mathbb{E}_ {\pi}[r]-\beta D_{\mathrm{KL}}(\pi \parallel q)
+=-\beta\mathbb{E}_ {\pi}\log\frac{\pi(y)}{q(y)e^{r(x,y)/\beta}}
+=\beta\log Z(x)-\beta D_{\mathrm{KL}}(\pi \parallel \pi^{\star}).
 $$
 
-在 $\pi>0$ 处应用 $-\log u\ge 1-u$，取 $u=\pi^*/\pi$，可知散度至少为 $1-\sum_{y:\pi(y)>0}\pi^*(y)\ge0$。等号要求两分布一致。于是对每个问题都得到唯一的 Gibbs 策略；反解却有一个只依赖问题的偏移：
+在 $\pi>0$ 处应用 $-\log u\ge 1-u$，取 $u=\pi^{\star}/\pi$，可知散度至少为 $1-\sum_{y:\pi(y)>0}\pi^{\star}(y)\ge0$。等号要求两分布一致。于是对每个问题都得到唯一的 Gibbs 策略；反解却有一个只依赖问题的偏移：
 
 $$
-r(x,y)=\beta\log\frac{\pi^*(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}+\beta\log Z(x).
+r(x,y)=\beta\log\frac{\pi^{\star}(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}+\beta\log Z(x).
 $$
 
 ### 第二步：为什么不用遍历所有回答？
@@ -53,7 +53,7 @@ u_\theta(y)=\sum_{t=1}^{|y|}\log\frac{\pi_\theta(y_t\mid x,y_{<t})}{\pi_{\mathrm
 $$
 
 $$
-\mathcal L_{\mathrm{DPO}}=-\mathbb E_{(x,y_w,y_l)\sim\mathcal D_{\mathrm{pref}}}
+\mathcal{L}_ {\mathrm{DPO}}=-\mathbb{E}_ {(x,y_w,y_l)\sim\mathcal{D}_ {\mathrm{pref}}}
 [\log\sigma(\Delta_\theta)].
 $$
 
@@ -64,8 +64,8 @@ $$
 由 $\sigma'=\sigma(1-\sigma)$ 得 $(-\log\sigma(z))'=-\sigma(-z)$。离线数据和参考不求导，记 $g_y=\nabla_\theta\log\pi_\theta(y\mid x)$，于是
 
 $$
-\nabla_\theta\mathcal L_{\mathrm{DPO}}
-=-\beta\mathbb E[\sigma(-\Delta_\theta)(g_{y_w}-g_{y_l})].
+\nabla_\theta\mathcal{L}_ {\mathrm{DPO}}
+=-\beta\mathbb{E}[\sigma(-\Delta_\theta)(g_{y_w}-g_{y_l})].
 $$
 
 相对参考排得更差时，权重大于一半；优势很大时权重趋零。示例中的权重从 0.5 变成 0.25。只对胜者做 SFT 既没有败者梯度，也不知道这对样本是否已经很容易。

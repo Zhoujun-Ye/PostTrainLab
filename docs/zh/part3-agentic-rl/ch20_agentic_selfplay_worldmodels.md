@@ -1,6 +1,6 @@
 **简体中文** · [English](../../en/part3-agentic-rl/ch20_agentic_selfplay_worldmodels.md) · [返回教程目录](../README.md) · [返回仓库主页](../../../README.md)
 
-# 第 20 章 自博弈、世界模型与经验时代
+# 第 20 章 · 自博弈、世界模型与经验时代
 
 ## 1. 本章导读与核心问题
 
@@ -26,37 +26,37 @@ flowchart TD
 
 ### 课程设计，而非零和博弈
 
-两个不对称角色可以共享参数，但使用不同的提示和奖励。令二元奖励下的通过率为 $p(x)=\mathbb E_{\pi_{\mathrm{solv}},\mathcal E}[R\mid x]$。固定另一方，各自最大化：
+两个不对称角色可以共享参数，但使用不同的提示和奖励。令二元奖励下的通过率为 $p(x)=\mathbb{E}_ {\pi_{\mathrm{solv}},\mathcal{E}}[R\mid x]$。固定另一方，各自最大化：
 
 $$
-J_{\mathrm{solv}}=\mathbb E_{x\sim\pi_{\mathrm{prop}}}[p(x)],
-\qquad J_{\mathrm{prop}}=\mathbb E_{x\sim\pi_{\mathrm{prop}}}[R_{\mathrm{prop}}(x)].
+J_{\mathrm{solv}}=\mathbb{E}_ {x\sim\pi_{\mathrm{prop}}}[p(x)],
+\qquad J_{\mathrm{prop}}=\mathbb{E}_ {x\sim\pi_{\mathrm{prop}}}[R_{\mathrm{prop}}(x)].
 $$
 
 奖励 $1-p$ 会鼓励出无解题。先把无效、平凡或不稳定的题判零分。对有效题，用缩放后的经验方差：
 
 $$
-\hat p=\frac1G\sum_{i=1}^G R_i,\quad
-R_{\mathrm{prop}}=4\hat p(1-\hat p)=1-(2\hat p-1)^2.
+\hat{p}=\frac{1}{G}\sum_{i=1}^G R_i,\quad
+R_{\mathrm{prop}}=4\hat{p}(1-\hat{p})=1-(2\hat{p}-1)^2.
 $$
 
-四次尝试中，通过次数从零到四，对应奖励为 0、0.75、1、0.75、0。但**把均值代入**不等于**对奖励取均值**。固定 $x$ 独立尝试时，$G\hat p$ 服从二项分布，因此
+四次尝试中，通过次数从零到四，对应奖励为 0、0.75、1、0.75、0。但**把均值代入**不等于**对奖励取均值**。固定 $x$ 独立尝试时，$G\hat{p}$ 服从二项分布，因此
 
 $$
-\mathbb E[\hat p]=p,\quad
-\mathbb E[\hat p^2]=p^2+\mathrm{Var}(\hat p)=p^2+\frac{p(1-p)}G.
+\mathbb{E}[\hat{p}]=p,\quad
+\mathbb{E}[\hat{p}^2]=p^2+\mathrm{Var}(\hat{p})=p^2+\frac{p(1-p)}{G}.
 $$
 
 $$
-\mathbb E[R_{\mathrm{prop}}\mid x]
-=4(p-\mathbb E[\hat p^2])=4\frac{G-1}{G}p(1-p).
+\mathbb{E}[R_{\mathrm{prop}}\mid x]
+=4(p-\mathbb{E}[\hat{p}^2])=4\frac{G-1}{G}p(1-p).
 $$
 
 当 $p=1/2,G=4$ 时，期望为 0.75 而非 1。只试一次，所有题都得零分。验证和评分后，可用 DAPO 或 GSPO 按各自奖励更新两类轨迹，再针对新的解题者出题。
 
 ### 模拟能走多远？
 
-用真实转移拟合 $\hat P_\psi(o\mid h,a)$。Dyna 式训练混用模拟与真实经验，随策略变化刷新模型。为什么要刷新？比较**同一策略**在真实和模拟环境中的轨迹分布 $P,Q$，共用取值在 $[0,R_{\max}]$ 的终局奖励。
+用真实转移拟合 $\hat{P}_ {\psi}(o\mid h,a)$。Dyna 式训练混用模拟与真实经验，随策略变化刷新模型。为什么要刷新？比较**同一策略**在真实和模拟环境中的轨迹分布 $P,Q$，共用取值在 $[0,R_{\max}]$ 的终局奖励。
 
 两分布的质量差总和为零，所以减去奖励区间中点不改变差值。中心化后的奖励绝对值至多为区间宽度的一半，由此引出总变差距离（TV）：
 
@@ -66,7 +66,7 @@ $$
 $$
 
 $$
-D_{\mathrm{TV}}(P,Q)=\frac12\sum_\tau|P(\tau)-Q(\tau)|.
+D_{\mathrm{TV}}(P,Q)=\frac{1}{2}\sum_\tau|P(\tau)-Q(\tau)|.
 $$
 
 每次只替换一个模拟轮次。$P^{(m)}$ 前 $m$ 轮用真实核，之后用模拟核，全程由同一策略行动。
@@ -82,8 +82,8 @@ P^(3)   real   real   real
 
 $$
 D_{\mathrm{TV}}(P^{(m)},P^{(m-1)})=
-\mathbb E_{(h_m,a_m)\sim P}
-[D_{\mathrm{TV}}(P_{\mathcal E}(\cdot\mid h_m,a_m),\hat P_\psi(\cdot\mid h_m,a_m))]
+\mathbb{E}_ {(h_m,a_m)\sim P}
+[D_{\mathrm{TV}}(P_{\mathcal{E}}(\cdot\mid h_m,a_m),\hat{P}_\psi(\cdot\mid h_m,a_m))]
 =\delta_m.
 $$
 

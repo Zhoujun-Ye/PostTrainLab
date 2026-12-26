@@ -26,16 +26,16 @@ What does local standardization amplify?
 For a given $x$, draw $G$ independent responses from $b=\pi_{\theta_{\mathrm{old}}}$ and verify them to obtain $R_i$. Use the population standard deviation and broadcast to valid tokens:
 
 $$
-\bar R=\frac1G\sum_i R_i,\quad
-\hat\sigma^2=\frac1G\sum_i(R_i-\bar R)^2,\quad
-\hat A_{i,t}=\hat A_i=\frac{R_i-\bar R}{\hat\sigma+\delta}.
+\bar{R}=\frac{1}{G}\sum_i R_i,\quad
+\hat{\sigma}^2=\frac{1}{G}\sum_i(R_i-\bar{R})^2,\quad
+\hat{A}_{i,t}=\hat{A}_i=\frac{R_i-\bar{R}}{\hat{\sigma}+\delta}.
 $$
 
-Binary rewards satisfy $R_i^2=R_i$, so $\hat\sigma^2=\hat p-\hat p^2$ with $\hat p=\bar R$. For a mixed group and negligible $\delta$,
+Binary rewards satisfy $R_i^2=R_i$, so $\hat{\sigma}^2=\hat{p}-\hat{p}^2$ with $\hat{p}=\bar{R}$. For a mixed group and negligible $\delta$,
 
 $$
-\hat A_{\mathrm{pass}}=\sqrt{\frac{1-\hat p}{\hat p}},\qquad
-\hat A_{\mathrm{fail}}=-\sqrt{\frac{\hat p}{1-\hat p}}.
+\hat{A}_ {\mathrm{pass}}=\sqrt{\frac{1-\hat{p}}{\hat{p}}},\qquad
+\hat{A}_{\mathrm{fail}}=-\sqrt{\frac{\hat{p}}{1-\hat{p}}}.
 $$
 
 A lone success receives $\sqrt{G-1}$. This amplifies a rare win **once observed**. All-pass and all-fail groups have zero numerators; a stabilizer cannot create contrast, though an additional KL term can remain active.
@@ -45,16 +45,16 @@ From response advantage to token gradient
 At each sampled prefix write $r_{i,t}=\pi_\theta/b$ and $u_{i,t}=\pi_{\mathrm{ref}}/\pi_\theta$. Using Chapter 07’s one-sided clipping, maximize
 
 $$
-F(r,A)=\min(rA,\operatorname{clip}(r,1-\epsilon,1+\epsilon)A),\quad
+F(r,A)=\min(rA,\mathrm{clip}(r,1-\epsilon,1+\epsilon)A),\quad
 k_3(u)=u-1-\log u.
 $$
 
 $$
-J=\mathbb E\left[\frac1G\sum_i\frac1{L_i}\sum_{t=1}^{L_i}
-\left(F(r_{i,t},\hat A_i)-\beta k_3(u_{i,t})\right)\right].
+J=\mathbb{E}\left[\frac{1}{G}\sum_i\frac{1}{L_i}\sum_{t=1}^{L_i}
+\left(F(r_{i,t},\hat{A}_ {i})-\beta k_3(u_{i,t})\right)\right].
 $$
 
-At collection, ignoring KL, $\nabla_\theta r=r\nabla_\theta\log\pi_\theta$ gives a score coefficient of $\hat A_i/(G L_i)$ per token. With equal advantage a correct 20-token answer gets five times the reinforcement per token of a correct 100-token one. Conversely a long failure is penalized less per token. This is length bias, not evidence of locating the mistaken step.
+At collection, ignoring KL, $\nabla_\theta r=r\nabla_\theta\log\pi_\theta$ gives a score coefficient of $\hat{A}_i/(G L_i)$ per token. With equal advantage a correct 20-token answer gets five times the reinforcement per token of a correct 100-token one. Conversely a long failure is penalized less per token. This is length bias, not evidence of locating the mistaken step.
 
 ```text
 old = snapshot(actor)
@@ -72,11 +72,11 @@ RLOO and REINFORCE++: Separate centering from scaling
 RLOO excludes the current answer from its baseline. For $G>1$, subtract its score from the total:
 
 $$
-b_{-i}=\frac{G\bar R-R_i}{G-1},\qquad
-R_i-b_{-i}=\frac{G}{G-1}(R_i-\bar R).
+b_{-i}=\frac{G\bar{R}-R_i}{G-1},\qquad
+R_i-b_{-i}=\frac{G}{G-1}(R_i-\bar{R}).
 $$
 
-With conditionally independent on-policy draws and **summed** sequence log-probs, $g_i=\nabla_\theta\log\pi_\theta(y_i\mid x)$ is independent of the baseline, so $\mathbb E[b_{-i}g_i\mid x]=\mathbb E[b_{-i}\mid x]\nabla_\theta 1=0$. RLOO is unbiased; inclusive centering alone scales the expected gradient by $(G-1)/G$. Dividing by random length or local standard deviation invalidates this argument.
+With conditionally independent on-policy draws and **summed** sequence log-probs, $g_i=\nabla_\theta\log\pi_\theta(y_i\mid x)$ is independent of the baseline, so $\mathbb{E}[b_{-i}g_i\mid x]=\mathbb{E}[b_{-i}\mid x]\nabla_\theta 1=0$. RLOO is unbiased; inclusive centering alone scales the expected gradient by $(G-1)/G$. Dividing by random length or local standard deviation invalidates this argument.
 
 - REINFORCE++-Baseline centers per prompt and standardizes over all responses together, preserving relative scales. Exercise 15 adds $\beta(\log\pi_\theta-\log\pi_{\mathrm{ref}})^2/2$ to the loss.
 - Plain REINFORCE++ subtracts k1 penalties in token rewards, adds the final score, computes undiscounted suffix sums and whitens across valid tokens. No group centering is required, so $G=1$ works.
@@ -87,14 +87,14 @@ For success rate $p$, subtract all-pass and all-fail probabilities. With $B$ gen
 
 $$
 q_G(p)=1-p^G-(1-p)^G,\qquad
-\mathbb E[N_{\mathrm{mixed}}]=\lfloor B/G\rfloor\mathbb E_x[q_G(p_x)].
+\mathbb{E}[N_{\mathrm{mixed}}]=\lfloor B/G\rfloor\mathbb{E}_x[q_G(p_x)].
 $$
 
 With $B=32,p=0.5$, $G=2$ yields 8 mixed groups in expectation versus 7 for $G=4$. Better odds per prompt need not mean more contrasts. Now consider the increasing function $f_k(p)=1-(1-p)^k$, concave for $k>1$:
 
 $$
-\mathbb E_x[f_k(p_x)]\le f_k(\mathbb E_x[p_x]),\qquad
-\Delta\mathrm{Pass@}k\approx\mathbb E_x[k(1-p_x)^{k-1}\Delta p_x].
+\mathbb{E}_x[f_k(p_x)]\le f_k(\mathbb{E}_x[p_x]),\qquad
+\Delta\mathrm{Pass@}k\approx\mathbb{E}_x[k(1-p_x)^{k-1}\Delta p_x].
 $$
 
 Move two prompts from $(0.4,0.4)$ to $(0.9,0)$. Mean Pass@1 rises from 0.4 to 0.45 but Pass@2 falls from 0.64 to 0.495. Under fixed independent decoding a reversal requires regression somewhere, not necessarily less within-prompt diversity. Near zero success, marginal coverage gain approaches $k$ precisely as mixed groups disappear.

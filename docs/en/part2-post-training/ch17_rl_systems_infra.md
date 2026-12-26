@@ -1,6 +1,6 @@
 [简体中文](../../zh/part2-post-training/ch17_rl_systems_infra.md) · **English** · [Tutorial Index](../README.md) · [Repository Home](../../../README.md)
 
-# Chapter 17: Post-Training Systems: Rollout Engines, Async RL and Sandboxes
+# Chapter 17 · Post-Training Systems: Rollout Engines, Async RL and Sandboxes
 
 ## 1. Overview & Core Question
 
@@ -87,21 +87,21 @@ worker:   pause long generations at sync; resume with new version
 
 ### One Ratio, Two Discrepancies
 
-For the same prefix and action, denote selected probabilities by $n=\pi^{\mathrm{train}}_{\theta_k}$, $o=\pi^{\mathrm{train}}_{\theta_{k-\tau}}$ and $b=\pi^{\mathrm{infer}}_{\theta_{k-\tau}}$. Multiply and divide by positive o:
+For the same prefix and action, denote selected probabilities by $n=\pi^{\mathrm{train}}_ {\theta_k}$, $o=\pi^{\mathrm{train}}_ {\theta_{k-\tau}}$ and $b=\pi^{\mathrm{infer}}_ {\theta_{k-\tau}}$. Multiply and divide by positive o:
 
 $$
-\rho=\frac nb=\underbrace{\frac no}_{\text{policy lag}}\underbrace{\frac ob}_{\text{engine mismatch}},
+\rho=\frac{n}{b}=\underbrace{\frac{n}{o}}_ {\text{policy lag}}\underbrace{\frac{o}{b}}_{\text{engine mismatch}},
 \qquad
 \log\rho=(\log n-\log o)+(\log o-\log b).
 $$
 
 If the current probability becomes 0.18 in our opening example, off-policy lag contributes 1.2 and engine mismatch 1.5, giving 1.8. Synchronization restores the first ratio to one, not necessarily the second.
 
-Truncated Importance Sampling (TIS) applies an upper cap c to the engine correction. Set $r=n/o$, $\bar r=\min(1+\epsilon,\max(1-\epsilon,r))$ and use action mask m:
+Truncated Importance Sampling (TIS) applies an upper cap c to the engine correction. Set $r=n/o$, $\bar{r}=\min(1+\epsilon,\max(1-\epsilon,r))$ and use action mask m:
 
 $$
-w=\operatorname{sg}(\min(c,o/b)),\qquad
-\mathcal L=-\frac{\sum_{i,t}m_{it}w_{it}\min(r_{it}A_{it},\bar r_{it}A_{it})}{\sum_{i,t}m_{it}}.
+w=\mathrm{sg}(\min(c,o/b)),\qquad
+\mathcal{L}=-\frac{\sum_{i,t}m_{it}w_{it}\min(r_{it}A_{it},\bar{r}_ {it}A_{it})}{\sum_{i,t}m_{it}}.
 $$
 
 With $c=1.3,\epsilon=0.1,A=1$, gain is $1.3\times1.1=1.43$. Clipping the total ratio instead gives 1.1. Truncation trades bias for variance control; it cannot turn an entire stale trajectory into a fresh sample.
